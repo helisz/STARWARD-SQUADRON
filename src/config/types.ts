@@ -78,6 +78,7 @@ export interface GameSettings {
   invertY: boolean;
   autoChaseOnRoll: boolean;
   inputMode: InputMode;
+  uiScale: number; // 0.75..1.25 (default 1.0)
 }
 
 export interface EnergyWeights {

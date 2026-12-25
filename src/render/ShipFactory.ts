@@ -619,36 +619,39 @@ export function createCapitalShip(textures: TexturePack): CapitalShipRig {
   spire.position.set(0, 58, 58);
   group.add(spire);
 
-  const domeGeo = new THREE.OctahedronGeometry(7.2, 0);
+  // Smaller shield domes seated flush on the bridge tower shield pods
+  const domeGeo = new THREE.OctahedronGeometry(3.8, 1);
   const shieldDomes: THREE.Mesh[] = [];
-  [-16, 16].forEach((x, idx) => {
+  [-15, 15].forEach((x, idx) => {
     const domeMat = new THREE.MeshBasicMaterial({ color: 0xff44aa });
     const dome = new THREE.Mesh(domeGeo, domeMat);
     dome.name = `boss_shield_dome_${idx}`;
-    dome.position.set(x, 54, 56);
+    dome.position.set(x, 26.8, 81.2);
     group.add(dome);
     shieldDomes.push(dome);
   });
 
+  // Smaller heavy turrets seated flush along the sloped wedge dorsal deck
   const turrets: THREE.Mesh[] = [];
   const turretCoords: [number, number, number][] = [
-    [-26, 19, -20],
-    [26, 19, -20],
-    [0, 19, -68],
+    [-20, -2.5, 15],
+    [20, -2.5, 15],
+    [0, -7.8, -35],
   ];
   turretCoords.forEach(([x, y, z], idx) => {
     const tMat = new THREE.MeshBasicMaterial({ color: 0xffaa2b });
-    const turret = new THREE.Mesh(new THREE.BoxGeometry(10, 7, 10), tMat);
+    const turret = new THREE.Mesh(new THREE.BoxGeometry(5.4, 3.4, 5.4), tMat);
     turret.name = `boss_turret_${idx}`;
     turret.position.set(x, y, z);
     group.add(turret);
     turrets.push(turret);
   });
 
+  // Reactor core mounted flush under the ventral belly
   const reactorMat = new THREE.MeshBasicMaterial({ color: 0x3be8ff });
-  const reactorCore = new THREE.Mesh(new THREE.OctahedronGeometry(11.5, 0), reactorMat);
+  const reactorCore = new THREE.Mesh(new THREE.OctahedronGeometry(8.0, 1), reactorMat);
   reactorCore.name = 'boss_reactor_core';
-  reactorCore.position.set(0, -14, -10);
+  reactorCore.position.set(0, -27.5, 10);
   reactorCore.visible = false;
   group.add(reactorCore);
 
@@ -660,15 +663,16 @@ export function createCapitalShip(textures: TexturePack): CapitalShipRig {
     group.add(eng);
   }
 
-  const beaconGeo = new THREE.BoxGeometry(2.8, 2.8, 2.8);
+  // Blinking red nav beacons mounted right on the actual Dreadnought wingtips, bow tip, and bridge crest
+  const beaconGeo = new THREE.SphereGeometry(1.6, 10, 8);
   const beaconCoords: [number, number, number][] = [
-    [-46, 8, -98],
-    [46, 8, -98],
-    [-46, 8, 98],
-    [46, 8, 98],
+    [-61.3, -14.6, 93.6],
+    [61.3, -14.6, 93.6],
+    [0, -17.5, -104.5],
+    [0, 27.8, 86.0],
   ];
   beaconCoords.forEach(([x, y, z]) => {
-    const b = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: 0xff4252 }));
+    const b = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: 0xff3b4d }));
     b.position.set(x, y, z);
     group.add(b);
     navBeacons.push(b);

@@ -56,6 +56,8 @@ export class UIManager {
   private readonly cacheBtn: HTMLButtonElement;
   private readonly versionBadge: HTMLDivElement;
   private readonly hudStats: HTMLDivElement;
+  private readonly controlHintsEl: HTMLDivElement;
+  private activeCtrlTab: 'TOUCH' | 'GAMEPAD' | 'KEYBOARD' = 'TOUCH';
   private readonly toastEl: HTMLDivElement;
   private readonly devDrawer: HTMLDivElement;
 
@@ -81,9 +83,19 @@ export class UIManager {
     this.touchControls = new TouchControls();
     this.touchControls.setInputMode(this.settings.inputMode);
     this.touchControls.setDeviceChangeListener((device) => {
-      this.showToast(device === 'gamepad' ? 'XBOX GAMEPAD ACTIVE' : 'TOUCH CONTROLS ACTIVE');
+      if (device === 'gamepad') this.showToast('XBOX GAMEPAD ACTIVE');
+      else if (device === 'touch') this.showToast('TOUCH CONTROLS ACTIVE');
+      this.syncControlHints();
     });
     this.root.appendChild(this.touchControls.element);
+
+    // Compact bottom control hints for Gamepad & Keyboard modes
+    this.controlHintsEl = document.createElement('div');
+    this.controlHintsEl.className = 'control-hints hidden';
+    this.root.appendChild(this.controlHintsEl);
+
+    // Apply initial UI scale
+    document.documentElement.style.setProperty('--ui-scale', String(this.settings.uiScale));
 
     // Compact top-right combat wave/kill counter
     this.hudStats = document.createElement('div');
@@ -305,6 +317,7 @@ export class UIManager {
         <div class="menu-buttons">
           <button type="button" class="tac-btn primary" data-action="resume">RESUME</button>
           <button type="button" class="tac-btn" data-action="restart">RETRY WAVE</button>
+          <button type="button" class="tac-btn" data-action="controls">CONTROLS</button>
           <button type="button" class="tac-btn" data-action="settings">SETTINGS</button>
           <button type="button" class="tac-btn" data-action="menu">MAIN MENU</button>
         </div>
@@ -316,6 +329,10 @@ export class UIManager {
       const act = btn.dataset.action;
       if (act === 'resume') this.actions.onResume();
       if (act === 'restart') this.actions.onRestart();
+      if (act === 'controls') {
+        this.actions.onUiClick();
+        this.openModal('CONTROLS');
+      }
       if (act === 'settings') {
         this.actions.onUiClick();
         this.openModal('SETTINGS');
@@ -339,46 +356,11 @@ export class UIManager {
     this.settingsModal.className = 'overlay-screen modal-layer hidden';
     this.root.appendChild(this.settingsModal);
 
-    // CONTROLS modal
+    // 3-Tab CONTROLS modal (TOUCH / GAMEPAD / KEYBOARD)
     this.controlsModal = document.createElement('div');
     this.controlsModal.className = 'overlay-screen modal-layer hidden';
-    this.controlsModal.innerHTML = `
-      <div class="panel modal-panel">
-        <h2 class="panel-title">FLIGHT CONTROLS</h2>
-        <div class="controls-grid">
-          <div class="ctrl-head">XBOX GAMEPAD (AUTO / SETTINGS)</div>
-          <div>LEFT STICK</div><div>STEER YAW / PITCH</div>
-          <div>RIGHT STICK Y</div><div>THROTTLE + / -</div>
-          <div>RT / RB</div><div>FIRE / MISSILE</div>
-          <div>LT / LB</div><div>BOOST / DRIFT</div>
-          <div>A / B</div><div>ROLL-LOOP / BRAKE</div>
-          <div>X / Y</div><div>EMP / 1P-3P VIEW</div>
-          <div>D-PAD ↑→↓←</div><div>BAL / WPN / SHD / ENG</div>
-          <div>MENU</div><div>PAUSE / RESUME</div>
-          <div class="ctrl-head">TOUCH (PRIMARY)</div>
-          <div>LEFT STICK</div><div>STEER YAW / PITCH</div>
-          <div>THR+ / THR-</div><div>THROTTLE</div>
-          <div>FIRE</div><div>BLASTER CANNON</div>
-          <div>MSL</div><div>LOCK-ON MISSILE</div>
-          <div>BST / DRF</div><div>BOOST / DRIFT</div>
-          <div>ROLL / EMP</div><div>4-WAY EVADE / PULSE</div>
-          <div>1P/3P</div><div>TOGGLE CAMERA</div>
-          <div>BAL/WPN/SHD/ENG</div><div>POWER ALLOC</div>
-          <div class="ctrl-head">KEYBOARD FALLBACK</div>
-          <div>WASD / ARROWS</div><div>STEER</div>
-          <div>SPACE / F</div><div>FIRE / MISSILE</div>
-          <div>SHIFT / X / R</div><div>BOOST / DRIFT / ROLL</div>
-          <div>V OR C / 1-4</div><div>VIEW / POWER</div>
-          <div>ESC OR P / M</div><div>PAUSE / MUTE</div>
-        </div>
-        <button type="button" class="tac-btn primary" data-close>CLOSE</button>
-      </div>
-    `;
-    this.controlsModal.querySelector('[data-close]')?.addEventListener('click', () => {
-      this.actions.onUiClick();
-      this.openModal('NONE');
-    });
     this.root.appendChild(this.controlsModal);
+    this.renderControlsModal();
 
     // Sync fullscreen icon on change
     document.addEventListener('fullscreenchange', () => this.syncUtilityIcons());
@@ -398,8 +380,107 @@ export class UIManager {
   public updateSettings(settings: GameSettings): void {
     this.settings = { ...settings };
     this.touchControls.setInputMode(this.settings.inputMode);
+    document.documentElement.style.setProperty('--ui-scale', String(this.settings.uiScale));
+    this.syncControlHints();
     this.syncUtilityIcons();
     this.renderSettingsModal();
+  }
+
+  private renderControlsModal(): void {
+    const tab = this.activeCtrlTab;
+    let body = '';
+    if (tab === 'TOUCH') {
+      body = `
+        <div class="controls-grid">
+          <div class="ctrl-head">TOUCH FLIGHT GUIDE</div>
+          <div>LEFT STICK</div><div>DRAG ANYWHERE LEFT TO STEER</div>
+          <div>THR+ / THR-</div><div>INCREASE / REDUCE THROTTLE</div>
+          <div>FIRE (HOLD)</div><div>TWIN BLASTER CANNON</div>
+          <div>MSL (TAP)</div><div>FIRE LOCK-ON MISSILE</div>
+          <div>BST (HOLD)</div><div>AFTERBURNER BOOST</div>
+          <div>DRF (HOLD)</div><div>HIGH-G DRIFT TURN</div>
+          <div>ROLL (TAP)</div><div>4-WAY ROLL / LOOP &amp; DODGE</div>
+          <div>EMP (TAP)</div><div>SHOCKWAVE DISABLE PULSE</div>
+          <div>1P / 3P</div><div>SWITCH COCKPIT / CHASE VIEW</div>
+          <div>BAL/WPN/SHD/ENG</div><div>POWER ALLOCATION (3D IN 1P)</div>
+        </div>
+      `;
+    } else if (tab === 'GAMEPAD') {
+      body = `
+        <div class="controls-grid">
+          <div class="ctrl-head">XBOX CONTROLLER GUIDE</div>
+          <div>LEFT STICK</div><div>STEER YAW / PITCH</div>
+          <div>L3 (PRESS LS)</div><div>SWITCH 1P / 3P CAMERA</div>
+          <div>RIGHT STICK Y</div><div>THROTTLE + / -</div>
+          <div>RT (HOLD)</div><div>FIRE BLASTER CANNON</div>
+          <div>RB (TAP)</div><div>FIRE LOCK-ON MISSILE</div>
+          <div>LT (HOLD)</div><div>AFTERBURNER BOOST</div>
+          <div>LB (HOLD)</div><div>HIGH-G DRIFT TURN</div>
+          <div>A (TAP)</div><div>4-WAY ROLL / LOOP &amp; DODGE</div>
+          <div>B (HOLD)</div><div>AIRBRAKE (THR-)</div>
+          <div>X / Y</div><div>EMP PULSE / 1P-3P VIEW</div>
+          <div>D-PAD ↑→↓←</div><div>BAL / WPN / SHD / ENG</div>
+          <div>MENU</div><div>PAUSE / RESUME</div>
+        </div>
+      `;
+    } else {
+      body = `
+        <div class="controls-grid">
+          <div class="ctrl-head">KEYBOARD GUIDE</div>
+          <div>WASD / ARROWS</div><div>STEER YAW / PITCH</div>
+          <div>E / Q</div><div>THROTTLE + / -</div>
+          <div>SPACE (HOLD)</div><div>FIRE BLASTER CANNON</div>
+          <div>F (TAP)</div><div>FIRE LOCK-ON MISSILE</div>
+          <div>SHIFT (HOLD)</div><div>AFTERBURNER BOOST</div>
+          <div>X (HOLD)</div><div>HIGH-G DRIFT TURN</div>
+          <div>R (TAP)</div><div>4-WAY ROLL / LOOP &amp; DODGE</div>
+          <div>G (TAP)</div><div>EMP PULSE</div>
+          <div>V / C</div><div>SWITCH 1P / 3P CAMERA</div>
+          <div>1 / 2 / 3 / 4</div><div>BAL / WPN / SHD / ENG</div>
+          <div>ESC / P / M</div><div>PAUSE / MUTE AUDIO</div>
+        </div>
+      `;
+    }
+
+    this.controlsModal.innerHTML = `
+      <div class="panel modal-panel">
+        <h2 class="panel-title">FLIGHT CONTROLS</h2>
+        <div class="ctrl-tabs">
+          <button type="button" class="ctrl-tab ${tab === 'TOUCH' ? 'active' : ''}" data-tab="TOUCH">TOUCH</button>
+          <button type="button" class="ctrl-tab ${tab === 'GAMEPAD' ? 'active' : ''}" data-tab="GAMEPAD">GAMEPAD</button>
+          <button type="button" class="ctrl-tab ${tab === 'KEYBOARD' ? 'active' : ''}" data-tab="KEYBOARD">KEYBOARD</button>
+        </div>
+        ${body}
+        <button type="button" class="tac-btn primary" data-close>CLOSE</button>
+      </div>
+    `;
+
+    this.controlsModal.querySelectorAll('button[data-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.actions.onUiClick();
+        this.activeCtrlTab = (btn as HTMLButtonElement).dataset.tab as 'TOUCH' | 'GAMEPAD' | 'KEYBOARD';
+        this.renderControlsModal();
+      });
+    });
+
+    this.controlsModal.querySelector('[data-close]')?.addEventListener('click', () => {
+      this.actions.onUiClick();
+      this.openModal('NONE');
+    });
+  }
+
+  private syncControlHints(): void {
+    const dev = this.touchControls.getActiveDevice();
+    const show = this.screen === 'IN_GAME_HUD' && (dev === 'gamepad' || dev === 'keyboard');
+    this.controlHintsEl.classList.toggle('hidden', !show);
+    if (!show) return;
+    if (dev === 'gamepad') {
+      this.controlHintsEl.textContent =
+        'LS STEER · L3/Y VIEW · RS THR · RT FIRE · RB MSL · LT BST · LB DRF · A ROLL · X EMP · D-PAD PWR';
+    } else {
+      this.controlHintsEl.textContent =
+        'WASD STEER · E/Q THR · SPACE FIRE · F MSL · SHIFT BST · X DRF · R ROLL · G EMP · V VIEW · 1-4 PWR';
+    }
   }
 
   public setScreen(screen: GameScreen): void {
@@ -425,6 +506,7 @@ export class UIManager {
     this.hudStats.classList.toggle('hidden', !inGame);
     this.versionBadge.classList.toggle('hidden', screen !== 'MAIN_MENU' && screen !== 'STAGE_SELECT');
     this.cacheBtn.classList.toggle('hidden', screen !== 'MAIN_MENU');
+    this.syncControlHints();
     if (!inGame) {
       this.devOpen = false;
       this.devDrawer.classList.add('hidden');
@@ -577,6 +659,7 @@ export class UIManager {
   public updateHud(snap: HudSnapshot): void {
     if (this.screen !== 'IN_GAME_HUD') return;
     this.touchControls.updateFromSnapshot(snap);
+    this.syncControlHints();
     const inCockpit = snap.viewBlend < 0.5;
     this.hudStats.classList.toggle('hidden', inCockpit);
     if (!inCockpit) {
@@ -681,6 +764,10 @@ export class UIManager {
               ${s.invertY ? 'ON' : 'OFF'}
             </button>
           </div>
+          <label class="setting-row">
+            <span>UI SCALE (${Math.round(s.uiScale * 100)}%)</span>
+            <input type="range" min="75" max="125" value="${Math.round(s.uiScale * 100)}" data-key="uiScale" />
+          </label>
           <div class="setting-row">
             <span>INPUT MODE</span>
             <button type="button" class="toggle-btn on" data-toggle="inputMode">
@@ -720,6 +807,14 @@ export class UIManager {
       this.actions.onSettingsChange({ ...this.settings });
       const label = (e.target as HTMLElement).previousElementSibling;
       if (label) label.textContent = `FOV (${Math.round(val)}°)`;
+    });
+
+    this.settingsModal.querySelector('[data-key="uiScale"]')?.addEventListener('input', (e) => {
+      const val = Number((e.target as HTMLInputElement).value) / 100;
+      this.settings.uiScale = Number(val.toFixed(2));
+      this.actions.onSettingsChange({ ...this.settings });
+      const label = (e.target as HTMLElement).previousElementSibling;
+      if (label) label.textContent = `UI SCALE (${Math.round(val * 100)}%)`;
     });
 
     this.settingsModal.querySelector('[data-key="sensitivity"]')?.addEventListener('input', (e) => {

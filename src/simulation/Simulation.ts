@@ -1014,6 +1014,46 @@ export class Simulation {
       }
     }
 
+    // Dreadnought flagship oriented wedge collision (matches actual GLB bounds: L=210, W=122, H=55)
+    {
+      const cap = this.space.capitalShip;
+      this.tmpQuatA.copy(cap.quaternion).invert();
+      this.tmpVecA.subVectors(this.playerPos, cap.position).applyQuaternion(this.tmpQuatA);
+      const lx = this.tmpVecA.x;
+      const ly = this.tmpVecA.y;
+      const lz = this.tmpVecA.z;
+      const pad = 4.2;
+      if (lz > -105 - pad && lz < 105 + pad) {
+        const t = Math.max(0, Math.min(1, (lz + 105) / 210));
+        const halfW = 7.5 + t * 54.0 + pad;
+        const yMin = -27.5 - pad;
+        const yMax = -13.0 + t * 26.0 + pad;
+        // Raised bridge superstructure box at stern
+        const inBridge = lz > 72 - pad && lz < 100 + pad && Math.abs(lx) < 19 + pad && ly > 8 && ly < 28 + pad;
+        const inWedge = Math.abs(lx) < halfW && ly > yMin && ly < yMax;
+        if (inWedge || inBridge) {
+          // Push out along the shallowest penetration axis
+          const dx = halfW - Math.abs(lx);
+          const dyTop = (inBridge ? 28 + pad : yMax) - ly;
+          const dyBot = ly - yMin;
+          if (dyTop <= dx && dyTop <= dyBot) {
+            this.tmpVecA.y += dyTop + 1.0;
+          } else if (dyBot <= dx) {
+            this.tmpVecA.y -= dyBot + 1.0;
+          } else {
+            this.tmpVecA.x += (lx >= 0 ? 1 : -1) * (dx + 1.0);
+          }
+          this.tmpVecA.applyQuaternion(cap.quaternion).add(cap.position);
+          this.playerPos.copy(this.tmpVecA);
+          this.speed = Math.max(18, this.speed * 0.55);
+          this.triggerShake(0.22, 0.55);
+          if (this.rollTimer <= 0) {
+            this.damagePlayer(10);
+          }
+        }
+      }
+    }
+
     // Shield regen
     if (this.shieldRegenDelay > 0) {
       this.shieldRegenDelay = Math.max(0, this.shieldRegenDelay - dt);
@@ -1328,26 +1368,43 @@ export class Simulation {
         continue;
       }
 
-      // Turrets fire back during Stage 2 (or while alive in Stage 1)
-      if (part.kind === 'turret' && this.bossStage === 'TURRETS') {
+      // Dreadnought turrets fire heavy plasma bolts whenever alive (all boss stages) & launch missiles periodically
+      if (part.kind === 'turret') {
         part.fireCooldown -= dt;
         if (part.fireCooldown <= 0) {
-          part.fireCooldown = 1.65 + Math.random() * 0.9;
+          part.fireCooldown = this.bossStage === 'TURRETS' ? 1.45 + Math.random() * 0.75 : 2.3 + Math.random() * 1.1;
           part.mesh.getWorldPosition(this.tmpVecA);
-          if (this.tmpVecA.distanceTo(this.playerPos) < 420) {
-            const bolt = this.lasers.find((l) => !l.active);
-            if (bolt) {
-              bolt.active = true;
-              bolt.fromPlayer = false;
-              bolt.pos.copy(this.tmpVecA);
-              this.tmpVecB
-                .copy(this.playerPos)
-                .addScaledVector(this.playerVel, 0.28)
-                .sub(this.tmpVecA)
-                .normalize();
-              bolt.vel.copy(this.tmpVecB).multiplyScalar(LASER_SPEED_ENEMY * 1.1);
-              bolt.life = 3.0;
-              bolt.damage = 14;
+          const dist = this.tmpVecA.distanceTo(this.playerPos);
+          if (dist < 480) {
+            if (Math.random() < 0.28) {
+              // Launch tracking missile from Dreadnought turret
+              const mSlot = this.missilePool.find((m) => !m.active);
+              if (mSlot) {
+                mSlot.active = true;
+                mSlot.fromPlayer = false;
+                mSlot.targetId = -1;
+                mSlot.pos.copy(this.tmpVecA);
+                this.tmpVecB.subVectors(this.playerPos, this.tmpVecA).normalize().multiplyScalar(82);
+                mSlot.vel.copy(this.tmpVecB);
+                mSlot.life = 5.5;
+                mSlot.smokeTimer = 0;
+                this.audio.playMissile();
+              }
+            } else {
+              const bolt = this.lasers.find((l) => !l.active);
+              if (bolt) {
+                bolt.active = true;
+                bolt.fromPlayer = false;
+                bolt.pos.copy(this.tmpVecA);
+                this.tmpVecB
+                  .copy(this.playerPos)
+                  .addScaledVector(this.playerVel, 0.28)
+                  .sub(this.tmpVecA)
+                  .normalize();
+                bolt.vel.copy(this.tmpVecB).multiplyScalar(LASER_SPEED_ENEMY * 1.15);
+                bolt.life = 3.4;
+                bolt.damage = 14;
+              }
             }
           }
         }

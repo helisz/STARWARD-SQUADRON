@@ -38,10 +38,10 @@ export class TouchControls {
 
   // Xbox standard gamepad state
   private inputMode: InputMode = 'auto';
-  private activeDevice: 'touch' | 'gamepad' = 'touch';
+  private activeDevice: 'touch' | 'gamepad' | 'keyboard' = 'touch';
   private prevButtons: boolean[] = [];
   private pausePressed = false;
-  private onDeviceChange: ((device: 'touch' | 'gamepad') => void) | null = null;
+  private onDeviceChange: ((device: 'touch' | 'gamepad' | 'keyboard') => void) | null = null;
 
   // Dynamic UI refs
   private readonly mslBtn: HTMLButtonElement;
@@ -156,7 +156,7 @@ export class TouchControls {
     window.addEventListener('pointerdown', this.onAnyPointerDown, { passive: true });
   }
 
-  public setDeviceChangeListener(cb: (device: 'touch' | 'gamepad') => void): void {
+  public setDeviceChangeListener(cb: (device: 'touch' | 'gamepad' | 'keyboard') => void): void {
     this.onDeviceChange = cb;
   }
 
@@ -171,7 +171,7 @@ export class TouchControls {
     }
   }
 
-  public getActiveDevice(): 'touch' | 'gamepad' {
+  public getActiveDevice(): 'touch' | 'gamepad' | 'keyboard' {
     return this.activeDevice;
   }
 
@@ -195,10 +195,10 @@ export class TouchControls {
     return out;
   }
 
-  private setActiveDevice(device: 'touch' | 'gamepad', notify: boolean): void {
+  private setActiveDevice(device: 'touch' | 'gamepad' | 'keyboard', notify: boolean): void {
     const changed = this.activeDevice !== device;
     this.activeDevice = device;
-    this.element.classList.toggle('gamepad-active', device === 'gamepad');
+    this.element.classList.toggle('gamepad-active', device === 'gamepad' || device === 'keyboard');
     if (changed && notify) {
       this.onDeviceChange?.(device);
     }
@@ -301,7 +301,7 @@ export class TouchControls {
       if (tapped(5)) this.input.missilePressed = true; // RB: Missile
       if (tapped(0)) this.input.rollPressed = true; // A: 4-way Roll / Loop
       if (tapped(2)) this.input.empPressed = true; // X: EMP
-      if (tapped(3)) this.input.viewTogglePressed = true; // Y: 1P/3P
+      if (tapped(3) || tapped(10)) this.input.viewTogglePressed = true; // Y / L3: 1P/3P
       if (tapped(9)) this.pausePressed = true; // Menu: Pause
 
       // D-Pad Power Allocation (Up: BAL, Right: WPN, Down: SHD, Left: ENG)
@@ -468,6 +468,15 @@ export class TouchControls {
     }
     if (e.repeat) return;
     this.keys.add(e.code);
+    if (
+      this.inputMode === 'auto' &&
+      this.activeDevice !== 'keyboard' &&
+      ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(
+        e.code,
+      )
+    ) {
+      this.setActiveDevice('keyboard', false);
+    }
 
     if (e.code === 'KeyV' || e.code === 'KeyC') this.input.viewTogglePressed = true;
     if (e.code === 'KeyF') this.input.missilePressed = true;

@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   invertY: false,
   autoChaseOnRoll: false,
   inputMode: 'auto',
+  uiScale: 1.0,
 };
 
 export function loadSettings(): GameSettings {
@@ -64,6 +65,10 @@ export function loadSettings(): GameSettings {
         parsed.inputMode === 'gamepad'
           ? parsed.inputMode
           : DEFAULT_SETTINGS.inputMode,
+      uiScale:
+        typeof parsed.uiScale === 'number'
+          ? Math.max(0.75, Math.min(1.25, Number(parsed.uiScale.toFixed(2))))
+          : DEFAULT_SETTINGS.uiScale,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

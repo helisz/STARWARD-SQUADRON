@@ -268,12 +268,25 @@ export class SpaceScene {
     this.capitalShip.rotation.set(0.05, 0.42, -0.06);
     this.scene.add(this.capitalShip);
 
-    // Asteroids InstancedMesh (PBR rock with bump craters)
-    const astGeo = new THREE.DodecahedronGeometry(1, 0);
+    // High-detail sculpted rocky asteroids (Icosahedron detail=2 with organic ridge displacement)
+    const astGeo = new THREE.IcosahedronGeometry(1, 2);
+    const astPosAttr = astGeo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < astPosAttr.count; i += 1) {
+      const vx = astPosAttr.getX(i);
+      const vy = astPosAttr.getY(i);
+      const vz = astPosAttr.getZ(i);
+      const disp =
+        0.88 +
+        0.14 * Math.sin(vx * 3.7 + vy * 2.1) +
+        0.1 * Math.cos(vz * 4.3 - vx * 1.9) +
+        0.06 * Math.sin(vy * 6.2 + vz * 3.4);
+      astPosAttr.setXYZ(i, vx * disp, vy * disp, vz * disp);
+    }
+    astGeo.computeVertexNormals();
     const astMat = new THREE.MeshStandardMaterial({
       map: this.textures.asteroid,
       bumpMap: this.textures.asteroidBump,
-      bumpScale: 0.25,
+      bumpScale: 0.28,
       roughness: 0.9,
       metalness: 0.08,
     });

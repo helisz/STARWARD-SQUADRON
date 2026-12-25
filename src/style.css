@@ -398,6 +398,7 @@ body,
 .panel {
   position: relative;
   isolation: isolate;
+  zoom: var(--ui-scale, 1);
   background: rgba(68, 210, 255, 0.58);
   border: none;
   clip-path: var(--cut-md);
@@ -1053,12 +1054,61 @@ body,
   line-height: 1.35;
 }
 
+/* 3-Tab Flight Controls Switcher */
+.ctrl-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.ctrl-tab {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  padding: 8px 6px;
+  color: var(--muted);
+  background: rgba(12, 24, 44, 0.85);
+  border: 1px solid var(--border-dim);
+  clip-path: var(--cut-sm);
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.ctrl-tab.active {
+  color: #04101d;
+  background: var(--border);
+  border-color: #a8f0ff;
+}
+
+/* Compact Gamepad / Keyboard Key Hint Strip */
+.control-hints {
+  position: fixed;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  transform: translateX(-50%) scale(var(--ui-scale, 1));
+  transform-origin: center bottom;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.6px;
+  color: rgba(212, 232, 250, 0.82);
+  background: rgba(5, 11, 22, 0.62);
+  border: 1px solid rgba(68, 210, 255, 0.28);
+  padding: 4px 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 8;
+}
+
 /* Touch-First Tactical Controls (with continuous chamfered borders) */
 .touch-controls {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 9;
+  zoom: var(--ui-scale, 1);
 }
 
 .touch-controls.gamepad-active {
