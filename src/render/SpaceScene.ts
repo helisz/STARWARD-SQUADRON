@@ -193,16 +193,16 @@ export class SpaceScene {
     this.scene.add(galaxyB);
 
     // Global directional sunlight anchored to the visible golden star (620, 340, -780)
-    // Affects 1P cockpit interior, 3P player hull, enemies, and capital ship dynamically by angle
-    this.hemiLight = new THREE.HemisphereLight(0xaac8ff, 0x3b2c5c, 1.15);
+    // Strong directional contrast so 1P cockpit interior and 3P hull clearly shift light/shadow by angle
+    this.hemiLight = new THREE.HemisphereLight(0x9bb8eb, 0x261d40, 0.78);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff1cc, 2.75);
+    this.keyLight = new THREE.DirectionalLight(0xfff0c4, 3.45);
     this.keyLight.position.copy(sunCore.position);
     this.scene.add(this.keyLight);
 
     // Subtle cool-blue cosmic bounce light from the ringed planet / nebula side
-    this.rimLight = new THREE.DirectionalLight(0x6ec8ff, 0.95);
+    this.rimLight = new THREE.DirectionalLight(0x5ebfff, 0.68);
     this.rimLight.position.set(-460, 145, -720);
     this.scene.add(this.rimLight);
 

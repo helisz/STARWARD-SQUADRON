@@ -154,6 +154,10 @@ export class Simulation {
   private upgShieldRegen = 1.0;
   private godMode = false;
   private currentBank = 0;
+  private cockpitSwayX = 0;
+  private cockpitSwayY = 0;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly tapNdc = new THREE.Vector2();
 
   private energyPreset: EnergyPreset = 'BAL';
 
@@ -361,6 +365,23 @@ export class Simulation {
 
   public getView(): CameraView {
     return this.view;
+  }
+
+  public handleCockpitTap(normX: number, normY: number): boolean {
+    if (this.viewBlend >= 0.5) return false;
+    this.tapNdc.set(normX * 2 - 1, -(normY * 2 - 1));
+    this.raycaster.setFromCamera(this.tapNdc, this.camera);
+    const hits = this.raycaster.intersectObject(this.space.playerRig.cockpitScreen, false);
+    if (hits.length === 0 || !hits[0].uv) return false;
+
+    const preset = this.space.playerRig.cockpitPanel.hitTestModeSwitch(hits[0].uv.x, hits[0].uv.y);
+    if (!preset) return false;
+
+    this.energyPreset = preset;
+    this.audio.playUiClick();
+    this.hudSnapshot.energyPreset = preset;
+    this.space.playerRig.cockpitPanel.update(this.hudSnapshot);
+    return true;
   }
 
   public applyUpgrade(id: UpgradeId): void {
@@ -932,7 +953,7 @@ export class Simulation {
       }
     }
 
-    this.syncPlayerRig(input.yaw);
+    this.syncPlayerRig(input.yaw, input.pitch);
     this.updateCamera(dt);
     this.space.updateDust(this.playerPos, this.speed / 120);
     this.syncPoolsToMeshes();
@@ -1644,11 +1665,21 @@ export class Simulation {
     }
   }
 
-  private syncPlayerRig(yawInput: number): void {
+  private syncPlayerRig(yawInput: number, pitchInput = 0): void {
     this.space.playerRig.root.position.copy(this.playerPos);
     this.space.playerRig.root.quaternion.copy(this.playerQuat);
     this.space.playerRig.hullGroup.position.set(0, 0, 0);
-    this.space.playerRig.cockpitGroup.position.copy(this.space.playerRig.cockpitAnchor.position);
+
+    // Smooth 1P cockpit inertia sway when steering (shifts opposite turn/pitch direction)
+    const targetSwayX = this.rollTimer > 0 ? 0 : -yawInput * 0.065;
+    const targetSwayY = this.rollTimer > 0 ? 0 : pitchInput * 0.042;
+    this.cockpitSwayX += (targetSwayX - this.cockpitSwayX) * 0.14;
+    this.cockpitSwayY += (targetSwayY - this.cockpitSwayY) * 0.14;
+    this.space.playerRig.cockpitGroup.position.set(
+      this.space.playerRig.cockpitAnchor.position.x + this.cockpitSwayX,
+      this.space.playerRig.cockpitAnchor.position.y + this.cockpitSwayY,
+      this.space.playerRig.cockpitAnchor.position.z,
+    );
 
     // +Z points toward the chase camera behind the ship:
     // positive rotation.z dips the LEFT wing, negative dips the RIGHT wing.
@@ -1656,9 +1687,9 @@ export class Simulation {
     this.currentBank += (targetBank - this.currentBank) * 0.16;
     const rollOrBank = this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank;
     this.space.playerRig.hullGroup.rotation.z = rollOrBank;
-    // Also roll/bank the 1P cockpit interior cleanly
+    // Cockpit leans noticeably with steering, and rolls rigidly 360 during ROLL
     this.space.playerRig.cockpitGroup.rotation.z =
-      this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank * 0.35;
+      this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank * 0.48;
 
     // Thruster flame + white inner core flicker
     const flicker = 0.92 + Math.random() * 0.22;
@@ -1711,11 +1742,12 @@ export class Simulation {
       this.camera.position.y += (Math.random() - 0.5) * this.shakeIntensity * 0.55;
     }
 
-    // Apply full 360 barrel roll & subtle banking to 1P camera (blended cleanly out in 3P)
+    // Apply full 360 barrel roll rigidly to 1P camera, and lighter bank during steering so cockpit lean is visible
     this.camera.quaternion.copy(this.playerQuat);
     const cockpitWeight = 1 - this.viewBlend;
     if (cockpitWeight > 0.01) {
-      const camRoll = (this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank * 0.35) * cockpitWeight;
+      const camRoll =
+        (this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank * 0.14) * cockpitWeight;
       this.tmpQuatA.setFromAxisAngle(this.axisZ, camRoll);
       this.camera.quaternion.multiply(this.tmpQuatA);
     }

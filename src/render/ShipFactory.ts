@@ -7,6 +7,7 @@ export interface PlayerShipRig {
   hullGroup: THREE.Group;
   cockpitGroup: THREE.Group;
   cockpitPanel: CockpitPanel;
+  cockpitScreen: THREE.Mesh;
   cockpitAnchor: THREE.Object3D;
   chaseAnchor: THREE.Object3D;
   muzzleLeft: THREE.Object3D;
@@ -298,43 +299,46 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
   const cOffY = -cockpitAnchor.position.y;
   const cOffZ = -cockpitAnchor.position.z;
 
-  const frameMat = new THREE.MeshToonMaterial({
+  // High-contrast metallic cockpit material so golden starlight creates strong light/shadow shifts by angle
+  const frameMat = new THREE.MeshStandardMaterial({
     map: textures.cockpitMetal,
-    gradientMap: textures.toonGradient,
-    emissive: 0x1b2638,
-    emissiveIntensity: 0.34,
+    roughness: 0.48,
+    metalness: 0.35,
+    emissive: 0x0e1624,
+    emissiveIntensity: 0.16,
   });
   const cockpitPanel = new CockpitPanel();
 
-  // Sloped lower instrument housing (lowered slightly so upper windshield centers cleanly around raised reticle)
-  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.36, 0.54), frameMat);
-  dash.position.set(0, -0.02 + cOffY, -1.46 + cOffZ);
-  dash.rotation.x = 0.22;
+  // Sloped lower instrument housing placed cleanly BEHIND screenMesh so zero bottom clipping occurs
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.34, 0.42), frameMat);
+  dash.position.set(0, 0.06 + cOffY, -1.68 + cOffZ);
+  dash.rotation.x = 0.18;
   cockpitGroup.add(dash);
 
-  // Side console bolsters flanking the screen
-  [-0.86, 0.86].forEach((x) => {
-    const bolster = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.32, 0.72), frameMat);
-    bolster.position.set(x, 0.06 + cOffY, -1.34 + cOffZ);
-    bolster.rotation.z = x < 0 ? -0.18 : 0.18;
+  // Side console bolsters flanking the screen (catching dramatic angled sunlight)
+  [-0.78, 0.78].forEach((x) => {
+    const bolster = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 0.78), frameMat);
+    bolster.position.set(x, 0.12 + cOffY, -1.40 + cOffZ);
+    bolster.rotation.z = x < 0 ? -0.22 : 0.22;
     cockpitGroup.add(bolster);
   });
 
-  // Live diegetic 3D instrument display plane facing the pilot camera cleanly
-  const screenMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.12, 0.50),
+  // Live diegetic 3D instrument display plane — exact frustum framing (64%..97% screen Y) so 100% is visible
+  const cockpitScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.88, 0.36),
     new THREE.MeshBasicMaterial({
       map: cockpitPanel.texture,
       fog: false,
     }),
   );
-  screenMesh.name = 'cockpit_instrument_screen';
-  screenMesh.position.set(0, 0.14 + cOffY, -1.30 + cOffZ);
-  screenMesh.rotation.x = -0.16;
-  cockpitGroup.add(screenMesh);
+  cockpitScreen.name = 'cockpit_instrument_screen';
+  cockpitScreen.position.set(0, 0.22 + cOffY, -1.37 + cOffZ);
+  cockpitScreen.rotation.x = -0.10;
+  cockpitScreen.renderOrder = 1;
+  cockpitGroup.add(cockpitScreen);
 
-  // Diagonal armored canopy struts framing the pilot viewport
-  const strutGeo = new THREE.BoxGeometry(0.065, 1.15, 0.065);
+  // Diagonal armored canopy struts framing the pilot viewport (beveled to catch sunlight)
+  const strutGeo = new THREE.BoxGeometry(0.075, 1.18, 0.075);
   const strutL = new THREE.Mesh(strutGeo, frameMat);
   strutL.position.set(-0.84, 0.54 + cOffY, -1.16 + cOffZ);
   strutL.rotation.z = -0.32;
@@ -345,13 +349,13 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
   strutR.rotation.z = 0.32;
   cockpitGroup.add(strutR);
 
-  const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.07, 0.08), frameMat);
+  const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.08, 0.09), frameMat);
   topBar.position.set(0, 1.06 + cOffY, -1.15 + cOffZ);
   cockpitGroup.add(topBar);
 
   // Visible sculpted ship nose ahead of the canopy (kept cleanly below the instrument screen)
   const noseCockpit = new THREE.Mesh(noseGeo, hullMat);
-  noseCockpit.position.set(0, -0.32 + cOffY, -3.2 + cOffZ);
+  noseCockpit.position.set(0, -0.36 + cOffY, -3.25 + cOffZ);
   cockpitGroup.add(noseCockpit);
 
   return {
@@ -359,6 +363,7 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
     hullGroup,
     cockpitGroup,
     cockpitPanel,
+    cockpitScreen,
     cockpitAnchor,
     chaseAnchor,
     muzzleLeft,

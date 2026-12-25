@@ -184,6 +184,18 @@ document.addEventListener('visibilitychange', () => {
 // First user gesture unlocks AudioContext
 window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
 
+// Allow tapping/clicking directly on the 3D 1P cockpit panel's 4 mode switches (BAL/WPN/SHD/ENG)
+window.addEventListener('pointerdown', (e) => {
+  if (screen !== 'IN_GAME_HUD' || launchTimer > 0) return;
+  const target = e.target as HTMLElement | null;
+  if (target && target.closest('button, input, .dev-drawer, .stick-zone')) return;
+  const nx = e.clientX / Math.max(1, window.innerWidth);
+  const ny = e.clientY / Math.max(1, window.innerHeight);
+  if (sim.handleCockpitTap(nx, ny)) {
+    audio.unlock();
+  }
+});
+
 window.addEventListener('resize', resizeAll);
 resizeAll();
 

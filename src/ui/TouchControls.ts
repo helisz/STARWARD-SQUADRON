@@ -41,6 +41,7 @@ export class TouchControls {
   private readonly empBtn: HTMLButtonElement;
   private readonly rollBtn: HTMLButtonElement;
   private readonly viewBtn: HTMLButtonElement;
+  private readonly energyStrip: HTMLDivElement;
   private readonly energyButtons: Record<EnergyPreset, HTMLButtonElement>;
 
   constructor() {
@@ -70,9 +71,10 @@ export class TouchControls {
     thrGroup.append(thrUp, thrDown);
     this.element.appendChild(thrGroup);
 
-    // Bottom-center one-tap energy allocation strip (touch-friendly)
+    // Bottom-center one-tap energy allocation strip (shown in 3P; 1P uses 3D cockpit panel switches)
     const energyStrip = document.createElement('div');
     energyStrip.className = 'energy-strip';
+    this.energyStrip = energyStrip;
     const presets: EnergyPreset[] = ['BAL', 'WPN', 'SHD', 'ENG'];
     this.energyButtons = {} as Record<EnergyPreset, HTMLButtonElement>;
     for (const p of presets) {
@@ -155,6 +157,7 @@ export class TouchControls {
     this.empBtn.classList.toggle('cooldown', !snap.empReady);
     this.rollBtn.classList.toggle('cooldown', snap.rollCooldownRatio > 0);
     this.viewBtn.textContent = snap.view === 'CHASE' ? '3P->1P' : '1P->3P';
+    this.energyStrip.classList.toggle('hidden', snap.viewBlend < 0.5);
 
     (Object.keys(this.energyButtons) as EnergyPreset[]).forEach((p) => {
       this.energyButtons[p].classList.toggle('active', snap.energyPreset === p);

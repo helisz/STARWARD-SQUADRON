@@ -1,12 +1,10 @@
 import * as THREE from 'three';
-import { ENERGY_PRESETS, type HudSnapshot } from '../config/types';
+import { ENERGY_PRESETS, type EnergyPreset, type HudSnapshot } from '../config/types';
 
 /**
  * High-contrast 1024x512 diegetic 3D cockpit dashboard screen (NearestFilter).
- * Designed for instant at-a-glance readability in 1P cockpit view:
- * - Bold large typography & numeric percentages
- * - Deep obsidian instrument recesses with bright neon gauges
- * - Crisp large 3D wireframe sphere radar with glowing target pips
+ * Includes 4 clickable physical mode switches (BAL / WPN / SHD / ENG) along the top edge
+ * so 1P view replaces the floating bottom energy strip with real cockpit switches.
  */
 export class CockpitPanel {
   public readonly texture: THREE.CanvasTexture;
@@ -28,12 +26,25 @@ export class CockpitPanel {
     this.texture.colorSpace = THREE.SRGBColorSpace;
   }
 
+  /**
+   * Maps a UV hit on screenMesh (u: 0..1 left->right, v: 0..1 bottom->top)
+   * to one of the 4 top-row mode switches, or null if outside the switch bar.
+   */
+  public hitTestModeSwitch(u: number, v: number): EnergyPreset | null {
+    // Top switch bar occupies canvas y = 14..78 -> v = 1 - y/512 => v in [0.82, 1.0]
+    // Generous vertical hitbox (v >= 0.78) for effortless touch taps
+    if (v < 0.78 || u < 0.02 || u > 0.98) return null;
+    const presets: EnergyPreset[] = ['BAL', 'WPN', 'SHD', 'ENG'];
+    const idx = Math.min(3, Math.max(0, Math.floor(((u - 0.02) / 0.96) * 4)));
+    return presets[idx];
+  }
+
   public update(snap: HudSnapshot): void {
     const ctx = this.ctx;
     const w = 1024;
     const h = 512;
 
-    // Brighter metallic bezel surround
+    // Metallic bezel surround
     ctx.fillStyle = '#242e40';
     ctx.fillRect(0, 0, w, h);
 
@@ -44,100 +55,128 @@ export class CockpitPanel {
     ctx.lineWidth = 4;
     ctx.strokeRect(12, 12, w - 24, h - 24);
 
-    // === TOP STATUS BAR (Bold, high-contrast telemetry) ===
-    ctx.fillStyle = '#050a14';
-    ctx.fillRect(22, 20, w - 44, 62);
-    ctx.strokeStyle = '#4e678c';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(22, 20, w - 44, 62);
-
-    // Left status LEDs + EMP pill
-    const leds = [
-      snap.shield > 20 ? '#38f0ff' : '#ff384d',
-      snap.hull > 30 ? '#52ff9b' : '#ff384d',
-      snap.overheated ? '#ff384d' : '#ffd166',
+    // === ROW 1 (TOP EDGE): 4 CLICKABLE MODE SWITCHES (BAL / WPN / SHD / ENG) ===
+    const modes: { id: EnergyPreset; label: string; color: string }[] = [
+      { id: 'BAL', label: 'BAL', color: '#ffd166' },
+      { id: 'WPN', label: 'WPN', color: '#52ff9b' },
+      { id: 'SHD', label: 'SHD', color: '#38f0ff' },
+      { id: 'ENG', label: 'ENG', color: '#ff9f43' },
     ];
-    leds.forEach((col, i) => {
-      ctx.fillStyle = col;
-      ctx.fillRect(38 + i * 28, 39, 18, 22);
+    const swGap = 14;
+    const swMargin = 22;
+    const swW = Math.floor((w - swMargin * 2 - swGap * 3) / 4);
+    const swY = 18;
+    const swH = 56;
+
+    modes.forEach((m, idx) => {
+      const x = swMargin + idx * (swW + swGap);
+      const active = snap.energyPreset === m.id;
+
+      ctx.fillStyle = active ? m.color : '#0b1322';
+      ctx.fillRect(x, swY, swW, swH);
+
+      ctx.strokeStyle = active ? '#ffffff' : '#536b8f';
+      ctx.lineWidth = active ? 4 : 3;
+      ctx.strokeRect(x, swY, swW, swH);
+
+      // Physical switch indicator LED on left of button
+      ctx.fillStyle = active ? '#06101e' : m.color;
+      ctx.fillRect(x + 14, swY + 18, 14, 20);
+
+      ctx.font = 'bold 28px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = active ? '#050b16' : m.color;
+      ctx.fillText(m.label, x + swW * 0.54, swY + swH * 0.53);
     });
 
-    // EMP readiness badge
+    // === ROW 2: COMPACT TELEMETRY STRIP ===
+    ctx.fillStyle = '#050a14';
+    ctx.fillRect(22, 84, w - 44, 46);
+    ctx.strokeStyle = '#4e678c';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(22, 84, w - 44, 46);
+
+    // EMP badge
     ctx.fillStyle = snap.empReady ? '#c084fc' : '#2a3347';
-    ctx.fillRect(132, 34, 96, 32);
-    ctx.font = 'bold 20px monospace';
+    ctx.fillRect(34, 93, 86, 28);
+    ctx.font = 'bold 19px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = snap.empReady ? '#090612' : '#7b8ba6';
-    ctx.fillText('EMP', 180, 51);
+    ctx.fillText('EMP', 77, 108);
 
     // Center Wave / Boss readout
-    ctx.font = 'bold 28px monospace';
+    ctx.font = 'bold 24px monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffe066';
     const modeStr =
       snap.bossStage !== 'NONE'
         ? `BOSS: ${snap.bossStage.replace('_', ' ')}`
-        : `WAVE ${snap.wave}/${snap.maxWaves}  ·  TGT ${snap.enemiesRemaining}`;
-    ctx.fillText(modeStr, w * 0.52, 52);
+        : `WAVE ${snap.wave}/${snap.maxWaves} · TGT ${snap.enemiesRemaining}`;
+    ctx.fillText(modeStr, w * 0.49, 108);
 
     // Right Missile & Kill count
-    ctx.font = 'bold 26px monospace';
+    ctx.font = 'bold 23px monospace';
     ctx.textAlign = 'right';
     ctx.fillStyle = snap.missiles > 0 ? '#ffaa38' : '#ff384d';
-    ctx.fillText(`MSL ${snap.missiles}`, w - 165, 52);
+    ctx.fillText(`MSL ${snap.missiles}`, w - 155, 108);
     ctx.fillStyle = '#52ff9b';
-    ctx.fillText(`K ${snap.kills}`, w - 38, 52);
+    ctx.fillText(`K ${snap.kills}`, w - 34, 108);
 
-    // === LEFT MODULE: Big Bold SHD / HUL / WPN Bars with Percentages ===
-    this.drawModuleBox(22, 96, 304, 394);
+    // === MAIN INSTRUMENT ROW (y = 140..492, height = 352) ===
+    const rowY = 140;
+    const rowH = 352;
+
+    // LEFT MODULE: Bold SHD / HUL / BLASTER bars
+    this.drawModuleBox(22, rowY, 304, rowH);
     const shdPct = Math.round((snap.shield / snap.maxShield) * 100);
     const hulPct = Math.round((snap.hull / snap.maxHull) * 100);
     const heatPct = Math.round((1 - snap.heat) * 100);
 
     this.drawBigMeter(
-      40,
-      118,
-      268,
-      82,
+      38,
+      rowY + 18,
+      272,
+      78,
       snap.shield / snap.maxShield,
       snap.shieldHitTimer > 0 ? '#ffffff' : '#38f0ff',
       'SHIELD',
       `${shdPct}%`,
     );
     this.drawBigMeter(
-      40,
-      244,
-      268,
-      82,
+      38,
+      rowY + 132,
+      272,
+      78,
       snap.hull / snap.maxHull,
       hulPct > 35 ? '#ff9f43' : '#ff384d',
       'HULL',
       `${hulPct}%`,
     );
     this.drawBigMeter(
-      40,
-      370,
-      268,
-      82,
+      38,
+      rowY + 246,
+      272,
+      78,
       1 - snap.heat,
       snap.overheated ? '#ff384d' : '#52ff9b',
       snap.overheated ? 'OVERHEAT' : 'BLASTER',
       snap.overheated ? 'HOT!' : `${heatPct}%`,
     );
 
-    // === CENTER MODULE: Large High-Contrast 3D Wireframe Sphere Radar ===
-    this.drawModuleBox(340, 96, 344, 394);
-    this.drawSphereRadar(512, 293, 158, snap);
+    // CENTER MODULE: Large High-Contrast 3D Wireframe Sphere Radar
+    this.drawModuleBox(340, rowY, 344, rowH);
+    this.drawSphereRadar(512, rowY + rowH * 0.5, 148, snap);
 
-    // === RIGHT MODULE: Chunky WPN / SHD / ENG Columns + BOOST Meter ===
-    this.drawModuleBox(698, 96, 304, 394);
+    // RIGHT MODULE: Chunky WPN / SHD / ENG Columns + BOOST Meter
+    this.drawModuleBox(698, rowY, 304, rowH);
     const wts = ENERGY_PRESETS[snap.energyPreset];
     this.drawEnergyColumn(
       724,
-      126,
+      rowY + 20,
       74,
-      206,
+      180,
       wts.wpn / 1.5,
       '#52ff9b',
       'WPN',
@@ -145,9 +184,9 @@ export class CockpitPanel {
     );
     this.drawEnergyColumn(
       813,
-      126,
+      rowY + 20,
       74,
-      206,
+      180,
       wts.shd / 1.5,
       '#38f0ff',
       'SHD',
@@ -155,21 +194,20 @@ export class CockpitPanel {
     );
     this.drawEnergyColumn(
       902,
-      126,
+      rowY + 20,
       74,
-      206,
+      180,
       wts.eng / 1.5,
       '#ffd166',
       'ENG',
       snap.energyPreset === 'ENG',
     );
 
-    // Bottom boost meter inside right module
     this.drawBigMeter(
       718,
-      382,
+      rowY + 252,
       264,
-      74,
+      72,
       snap.boostEnergy,
       snap.boostActive ? '#ffffff' : '#ff8838',
       'BOOST',
@@ -201,8 +239,7 @@ export class CockpitPanel {
     const ctx = this.ctx;
     const clamped = Math.max(0, Math.min(1, ratio));
 
-    // Crisp large header row
-    ctx.font = 'bold 24px monospace';
+    ctx.font = 'bold 23px monospace';
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
     ctx.fillStyle = color;
@@ -212,9 +249,8 @@ export class CockpitPanel {
     ctx.fillStyle = '#ffffff';
     ctx.fillText(valueText, x + w, y);
 
-    // Chunky high-contrast segmented bar
-    const barY = y + 32;
-    const barH = h - 38;
+    const barY = y + 30;
+    const barH = h - 34;
     ctx.fillStyle = '#0c1526';
     ctx.fillRect(x, barY, w, barH);
     ctx.strokeStyle = '#405678';
@@ -246,8 +282,8 @@ export class CockpitPanel {
     const ctx = this.ctx;
     const clamped = Math.max(0, Math.min(1, ratio));
     const segs = 8;
-    const gap = 5;
-    const pad = 6;
+    const gap = 4;
+    const pad = 5;
     const segH = Math.floor((h - pad * 2 - (segs - 1) * gap) / segs);
     const lit = Math.round(clamped * segs);
 
@@ -263,29 +299,26 @@ export class CockpitPanel {
       ctx.fillRect(x + pad, sy, w - pad * 2, segH);
     }
 
-    ctx.font = 'bold 24px monospace';
+    ctx.font = 'bold 22px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillStyle = highlighted ? '#ffffff' : color;
-    ctx.fillText(label, x + w * 0.5, y + h + 10);
+    ctx.fillText(label, x + w * 0.5, y + h + 8);
   }
 
   private drawSphereRadar(cx: number, cy: number, r: number, snap: HudSnapshot): void {
     const ctx = this.ctx;
     ctx.save();
 
-    // Deep teal radar globe
     ctx.fillStyle = '#041624';
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // Bright outer ring
     ctx.strokeStyle = '#48ffe8';
     ctx.lineWidth = 4;
     ctx.stroke();
 
-    // Crisp 3D wireframe sphere latitude & longitude lines
     ctx.strokeStyle = 'rgba(72, 255, 232, 0.45)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -300,7 +333,6 @@ export class CockpitPanel {
     ctx.lineTo(cx, cy + r);
     ctx.stroke();
 
-    // High-visibility blips with bright center dot
     for (const b of snap.radarBlips) {
       const bx = cx + b.x * (r - 16);
       const by = cy - b.y * (r - 16);
@@ -323,7 +355,6 @@ export class CockpitPanel {
       }
     }
 
-    // Center player chevron
     ctx.fillStyle = '#52ff9b';
     ctx.fillRect(cx - 7, cy - 7, 14, 14);
     ctx.fillStyle = '#ffffff';
