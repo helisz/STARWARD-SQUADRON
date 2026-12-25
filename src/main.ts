@@ -40,6 +40,7 @@ const ui = new UIManager(uiRoot, settings, {
   onPickUpgrade: (id) => {
     audio.playUiClick();
     sim.applyUpgrade(id);
+    beginLaunchCountdown();
     screen = 'IN_GAME_HUD';
     ui.setScreen(screen);
   },

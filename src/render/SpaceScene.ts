@@ -169,39 +169,41 @@ export class SpaceScene {
     sunHalo.position.copy(sunCore.position);
     this.scene.add(sunHalo);
 
-    // Distant majestic spiral galaxy planes anchored deep in the sky dome
+    // Distant majestic spiral galaxy planes anchored deep in the sky dome (brightened)
     const galaxyMat = new THREE.MeshBasicMaterial({
       map: this.textures.spiralGalaxy,
       transparent: true,
-      opacity: 0.78,
+      opacity: 1.0,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
       fog: false,
     });
 
-    const galaxyA = new THREE.Mesh(new THREE.PlaneGeometry(540, 540), galaxyMat);
-    galaxyA.position.set(280, 210, -1080);
+    const galaxyA = new THREE.Mesh(new THREE.PlaneGeometry(660, 660), galaxyMat);
+    galaxyA.position.set(260, 220, -1060);
     galaxyA.lookAt(0, 0, 0);
     galaxyA.rotateZ(0.32);
     this.scene.add(galaxyA);
 
-    const galaxyB = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), galaxyMat);
-    galaxyB.position.set(-760, -140, 620);
+    const galaxyB = new THREE.Mesh(new THREE.PlaneGeometry(520, 520), galaxyMat);
+    galaxyB.position.set(-740, -120, 600);
     galaxyB.lookAt(0, 0, 0);
     galaxyB.rotateZ(-0.55);
     this.scene.add(galaxyB);
 
-    // Brighter, high-readability lighting (keeps hulls crisp on all sides)
-    this.hemiLight = new THREE.HemisphereLight(0xb8d4ff, 0x453566, 1.35);
+    // Global directional sunlight anchored to the visible golden star (620, 340, -780)
+    // Affects 1P cockpit interior, 3P player hull, enemies, and capital ship dynamically by angle
+    this.hemiLight = new THREE.HemisphereLight(0xaac8ff, 0x3b2c5c, 1.15);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff5e6, 2.0);
-    this.keyLight.position.set(190, 260, 220);
+    this.keyLight = new THREE.DirectionalLight(0xfff1cc, 2.75);
+    this.keyLight.position.copy(sunCore.position);
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x6bd0ff, 1.05);
-    this.rimLight.position.set(-180, 80, -240);
+    // Subtle cool-blue cosmic bounce light from the ringed planet / nebula side
+    this.rimLight = new THREE.DirectionalLight(0x6ec8ff, 0.95);
+    this.rimLight.position.set(-460, 145, -720);
     this.scene.add(this.rimLight);
 
     this.fxLightA = new THREE.PointLight(0xffaa55, 0, 65, 1.5);

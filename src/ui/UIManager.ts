@@ -210,9 +210,9 @@ export class UIManager {
     });
     this.root.appendChild(this.pauseMenuEl);
 
-    // UPGRADE screen
+    // UPGRADE screen (full black screen with 3 pop-in upgrade cards)
     this.upgradeEl = document.createElement('div');
-    this.upgradeEl.className = 'overlay-screen hidden';
+    this.upgradeEl.className = 'overlay-screen upgrade-blackout hidden';
     this.root.appendChild(this.upgradeEl);
 
     // RESULT screen
@@ -420,17 +420,7 @@ export class UIManager {
           <div class="setting-row">
             <span>INTERNAL RES</span>
             <button type="button" class="toggle-btn on" data-toggle="resolution">
-              ${
-                s.resolution === '270p'
-                  ? '480x270'
-                  : s.resolution === '360p'
-                    ? '640x360'
-                    : s.resolution === '540p'
-                      ? '960x540'
-                      : s.resolution === '720p'
-                        ? '1280x720'
-                        : '1920x1080'
-              }
+              ${s.resolution === '720p' ? '1280x720' : '1920x1080'}
             </button>
           </div>
           <div class="setting-row">
@@ -517,9 +507,7 @@ export class UIManager {
         const key = (btn as HTMLButtonElement).dataset.toggle;
         if (key === 'muted') this.settings.muted = !this.settings.muted;
         if (key === 'resolution') {
-          const order = ['270p', '360p', '540p', '720p', '1080p'] as const;
-          const idx = order.indexOf(this.settings.resolution);
-          this.settings.resolution = order[(idx + 1) % order.length];
+          this.settings.resolution = this.settings.resolution === '1080p' ? '720p' : '1080p';
         }
         if (key === 'dither') this.settings.dither = !this.settings.dither;
         if (key === 'dust') this.settings.dust = !this.settings.dust;

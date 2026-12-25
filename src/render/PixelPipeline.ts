@@ -69,9 +69,9 @@ export class PixelPipeline {
   private readonly postScene: THREE.Scene;
   private readonly postCamera: THREE.OrthographicCamera;
   private readonly postMaterial: THREE.ShaderMaterial;
-  private tier: ResolutionTier = '360p';
-  private renderWidth = 640;
-  private renderHeight = 360;
+  private tier: ResolutionTier = '1080p';
+  private renderWidth = 1920;
+  private renderHeight = 1080;
 
   constructor(canvas: HTMLCanvasElement, tier: ResolutionTier, dither: boolean, brightness = 1.18) {
     this.tier = tier;
@@ -134,17 +134,8 @@ export class PixelPipeline {
     const safeH = Math.max(1, Math.floor(viewportHeight));
     const aspect = safeW / safeH;
 
-    // Fill viewport cleanly (no black bars) while keeping crisp pixel buffer
-    const baseHeight =
-      this.tier === '270p'
-        ? 270
-        : this.tier === '360p'
-          ? 360
-          : this.tier === '540p'
-            ? 540
-            : this.tier === '720p'
-              ? 720
-              : 1080;
+    // Fill viewport cleanly (no black bars) at 1080p or 720p
+    const baseHeight = this.tier === '720p' ? 720 : 1080;
     if (aspect >= 1) {
       this.renderHeight = baseHeight;
       this.renderWidth = Math.max(240, Math.round(baseHeight * aspect));

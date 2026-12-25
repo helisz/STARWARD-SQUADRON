@@ -272,8 +272,8 @@ export class HudRenderer {
 
   private drawReticle(snap: HudSnapshot): void {
     const ctx = this.ctx;
-    const cx = Math.round(this.width * 0.5);
-    const cy = Math.round(this.height * 0.5);
+    const cx = Math.round(this.width * snap.reticleX);
+    const cy = Math.round(this.height * snap.reticleY);
 
     ctx.strokeStyle = snap.overheated ? '#ff4d5e' : '#52ff9b';
     ctx.lineWidth = 2;

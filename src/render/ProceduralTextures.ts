@@ -108,19 +108,19 @@ export function createTexturePack(): TexturePack {
   });
 
   const enemyHull = makePixelTexture(64, 64, (ctx, w, h) => {
-    ctx.fillStyle = '#4e5870';
+    ctx.fillStyle = '#6d7b99';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#2d3444';
+    ctx.fillStyle = '#404a61';
     for (let y = 0; y < h; y += 8) ctx.fillRect(0, y, w, 1);
     for (let x = 0; x < w; x += 16) ctx.fillRect(x, 0, 1, h);
 
-    ctx.fillStyle = '#6e7a99';
+    ctx.fillStyle = '#92a3c7';
     ctx.fillRect(4, 4, 24, 12);
     ctx.fillRect(36, 20, 20, 16);
 
-    ctx.fillStyle = '#ff384d';
+    ctx.fillStyle = '#ff4d62';
     ctx.fillRect(0, 38, w, 4);
-    ctx.fillStyle = '#ffa852';
+    ctx.fillStyle = '#ffc16e';
     ctx.fillRect(0, 42, w, 1);
   });
 
@@ -128,31 +128,31 @@ export function createTexturePack(): TexturePack {
     128,
     128,
     (ctx, w, h) => {
-      ctx.fillStyle = '#7b889c';
+      ctx.fillStyle = '#9ba9bf';
       ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = '#4c5669';
+      ctx.fillStyle = '#627087';
       for (let i = 0; i < w; i += 8) {
         ctx.fillRect(0, i, w, 1);
         ctx.fillRect(i, 0, 1, h);
       }
       // Layered armor plating
-      ctx.fillStyle = '#97a6be';
+      ctx.fillStyle = '#bccbe0';
       ctx.fillRect(2, 2, 24, 10);
       ctx.fillRect(36, 18, 34, 12);
       ctx.fillRect(82, 66, 36, 20);
       ctx.fillRect(10, 86, 30, 18);
-      ctx.fillStyle = '#647085';
+      ctx.fillStyle = '#8090a8';
       ctx.fillRect(68, 10, 28, 22);
       ctx.fillRect(18, 42, 44, 18);
 
       // Dense lit deck windows
-      ctx.fillStyle = '#ffe8a3';
+      ctx.fillStyle = '#fff0b8';
       for (let i = 0; i < 64; i += 1) {
         const wx = ((i * 23 + 7) % 120) + 4;
         const wy = ((i * 37 + 11) % 120) + 4;
         ctx.fillRect(wx, wy, 3, 1);
       }
-      ctx.fillStyle = '#6cf0ff';
+      ctx.fillStyle = '#8cf4ff';
       for (let i = 0; i < 16; i += 1) {
         const wx = ((i * 41 + 13) % 116) + 6;
         const wy = ((i * 29 + 19) % 116) + 6;
@@ -263,32 +263,32 @@ export function createTexturePack(): TexturePack {
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Two logarithmic pixel spiral arms
+    // Two logarithmic pixel spiral arms (brightened for clear deep-space visibility)
     for (let arm = 0; arm < 2; arm += 1) {
       const baseAngle = arm * Math.PI;
-      for (let i = 0; i < 160; i += 1) {
-        const t = i / 160;
+      for (let i = 0; i < 190; i += 1) {
+        const t = i / 190;
         const angle = baseAngle + t * 4.4 + (rand() - 0.5) * 0.45;
         const r = Math.pow(t, 0.85) * radius * (0.85 + rand() * 0.25);
         const px = Math.round(Math.cos(angle) * r);
         const py = Math.round(Math.sin(angle) * r);
-        const sz = t < 0.2 ? 3 : rand() > 0.7 ? 2 : 1;
+        const sz = t < 0.22 ? 3 : rand() > 0.62 ? 2 : 1;
         ctx.fillStyle =
-          t < 0.18
-            ? 'rgba(255, 244, 214, 0.85)'
-            : rand() > 0.35
-              ? 'rgba(155, 214, 255, 0.55)'
-              : 'rgba(255, 198, 145, 0.45)';
+          t < 0.2
+            ? 'rgba(255, 249, 224, 0.96)'
+            : rand() > 0.3
+              ? 'rgba(176, 226, 255, 0.82)'
+              : 'rgba(255, 214, 162, 0.72)';
         ctx.fillRect(px, py, sz, sz);
       }
     }
 
     // Bright galactic core nucleus
-    ctx.fillStyle = '#fff9e6';
-    ctx.fillRect(-3, -3, 6, 6);
-    ctx.fillStyle = 'rgba(255, 224, 155, 0.7)';
-    ctx.fillRect(-6, -2, 12, 4);
-    ctx.fillRect(-2, -6, 4, 12);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-4, -4, 8, 8);
+    ctx.fillStyle = 'rgba(255, 234, 175, 0.9)';
+    ctx.fillRect(-8, -2, 16, 4);
+    ctx.fillRect(-2, -8, 4, 16);
     ctx.restore();
   };
 
@@ -299,12 +299,12 @@ export function createTexturePack(): TexturePack {
       ctx,
       w * 0.5,
       h * 0.5,
-      114,
+      118,
       0.46,
       -0.35,
-      'rgba(255, 232, 178, 0.85)',
-      'rgba(92, 168, 240, 0.45)',
-      'rgba(96, 62, 145, 0.22)',
+      'rgba(255, 244, 204, 1.0)',
+      'rgba(122, 198, 255, 0.72)',
+      'rgba(132, 88, 196, 0.38)',
     );
   });
 

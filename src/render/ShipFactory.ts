@@ -296,57 +296,57 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
   const frameMat = new THREE.MeshToonMaterial({
     map: textures.cockpitMetal,
     gradientMap: textures.toonGradient,
-    emissive: 0x25344c,
-    emissiveIntensity: 0.72,
+    emissive: 0x1b2638,
+    emissiveIntensity: 0.34,
   });
   const cockpitPanel = new CockpitPanel();
 
-  // Sloped lower instrument housing
-  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.38, 0.56), frameMat);
-  dash.position.set(0, 0.06, -1.46);
+  // Sloped lower instrument housing (lowered slightly so upper windshield centers cleanly around raised reticle)
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.36, 0.54), frameMat);
+  dash.position.set(0, -0.02, -1.46);
   dash.rotation.x = 0.22;
   cockpitGroup.add(dash);
 
   // Side console bolsters flanking the screen
   [-0.86, 0.86].forEach((x) => {
-    const bolster = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.72), frameMat);
-    bolster.position.set(x, 0.14, -1.34);
+    const bolster = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.32, 0.72), frameMat);
+    bolster.position.set(x, 0.06, -1.34);
     bolster.rotation.z = x < 0 ? -0.18 : 0.18;
     cockpitGroup.add(bolster);
   });
 
   // Live diegetic 3D instrument display plane facing the pilot camera cleanly
   const screenMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.06, 0.48),
+    new THREE.PlaneGeometry(1.04, 0.46),
     new THREE.MeshBasicMaterial({
       map: cockpitPanel.texture,
       fog: false,
     }),
   );
   screenMesh.name = 'cockpit_instrument_screen';
-  screenMesh.position.set(0, 0.21, -1.32);
+  screenMesh.position.set(0, 0.13, -1.34);
   screenMesh.rotation.x = -0.22;
   cockpitGroup.add(screenMesh);
 
   // Diagonal armored canopy struts framing the pilot viewport
   const strutGeo = new THREE.BoxGeometry(0.065, 1.15, 0.065);
   const strutL = new THREE.Mesh(strutGeo, frameMat);
-  strutL.position.set(-0.82, 0.58, -1.16);
+  strutL.position.set(-0.84, 0.54, -1.16);
   strutL.rotation.z = -0.32;
   cockpitGroup.add(strutL);
 
   const strutR = new THREE.Mesh(strutGeo, frameMat);
-  strutR.position.set(0.82, 0.58, -1.16);
+  strutR.position.set(0.84, 0.54, -1.16);
   strutR.rotation.z = 0.32;
   cockpitGroup.add(strutR);
 
-  const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.07, 0.08), frameMat);
-  topBar.position.set(0, 1.08, -1.15);
+  const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.07, 0.08), frameMat);
+  topBar.position.set(0, 1.06, -1.15);
   cockpitGroup.add(topBar);
 
   // Visible sculpted ship nose ahead of the canopy (kept cleanly below the instrument screen)
   const noseCockpit = new THREE.Mesh(noseGeo, hullMat);
-  noseCockpit.position.set(0, -0.26, -3.15);
+  noseCockpit.position.set(0, -0.32, -3.2);
   cockpitGroup.add(noseCockpit);
 
   return {
@@ -374,13 +374,15 @@ export function createEnemyMesh(
   const hullMat = new THREE.MeshToonMaterial({
     map: textures.enemyHull,
     gradientMap: textures.toonGradient,
-    emissive: 0x000000,
-    emissiveIntensity: 0,
+    emissive: 0x263047,
+    emissiveIntensity: 0.45,
   });
   const glowMat = new THREE.MeshBasicMaterial({ color: kind === 'fighter' ? 0xff4252 : 0xffaa2b });
   const darkMat = new THREE.MeshToonMaterial({
-    color: 0x3a4358,
+    color: 0x525e7a,
     gradientMap: textures.toonGradient,
+    emissive: 0x1a2233,
+    emissiveIntensity: 0.35,
   });
 
   if (kind === 'fighter') {
@@ -443,10 +445,14 @@ export function createCapitalShip(textures: TexturePack): CapitalShipRig {
   const hullMat = new THREE.MeshToonMaterial({
     map: textures.capitalHull,
     gradientMap: textures.toonGradient,
+    emissive: 0x27344a,
+    emissiveIntensity: 0.38,
   });
   const darkMat = new THREE.MeshToonMaterial({
-    color: 0x454f62,
+    color: 0x58657d,
     gradientMap: textures.toonGradient,
+    emissive: 0x1a2333,
+    emissiveIntensity: 0.3,
   });
   const engineGlow = new THREE.MeshBasicMaterial({ color: 0x62e8ff });
   const navBeacons: THREE.Mesh[] = [];

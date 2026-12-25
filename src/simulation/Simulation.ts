@@ -170,6 +170,8 @@ export class Simulation {
   private score = 0;
   private elapsed = 0;
   private waveClearDelay = 0;
+  private pendingSpawnTimer = 0;
+  private pendingSpawnBoss = false;
   private waitingForUpgrade = false;
   private nextEnemyId = 1;
   private hitMarkerTimer = 0;
@@ -222,7 +224,7 @@ export class Simulation {
   private readonly colorRingCyan = new THREE.Color(0x48e5ff);
   private readonly colorRingEmp = new THREE.Color(0xc084fc);
   private readonly colorWhite = new THREE.Color(0xffffff);
-  private readonly colorBlack = new THREE.Color(0x000000);
+  private readonly colorEnemyEmissive = new THREE.Color(0x263047);
   private readonly colorDome = new THREE.Color(0xff44aa);
   private readonly colorTurret = new THREE.Color(0xffaa2b);
   private readonly colorReactor = new THREE.Color(0x3be8ff);
@@ -378,10 +380,21 @@ export class Simulation {
     }
 
     this.waitingForUpgrade = false;
-    this.wave += 1;
     this.shield = Math.min(this.maxShield, this.shield + 40);
     this.missiles = Math.min(this.maxMissiles, this.missiles + 2);
-    this.spawnWave(this.wave);
+    for (const e of this.enemies) this.space.removeEnemyMesh(e.id);
+    this.enemies.length = 0;
+    for (const l of this.lasers) l.active = false;
+    for (const m of this.missilePool) m.active = false;
+    if (this.wave < MAX_WAVES) {
+      this.wave += 1;
+      this.pendingSpawnBoss = false;
+    } else {
+      this.pendingSpawnBoss = true;
+    }
+    this.pendingSpawnTimer = 1.0;
+    this.bannerText = '';
+    this.bannerTimer = 0;
   }
 
   public isGodMode(): boolean {
@@ -430,6 +443,8 @@ export class Simulation {
     this.bossDefeated = false;
     this.waitingForUpgrade = false;
     this.waveClearDelay = 0;
+    this.pendingSpawnTimer = 0;
+    this.pendingSpawnBoss = false;
     this.wave = Math.max(1, Math.min(MAX_WAVES, waveNum));
     this.spawnWave(this.wave);
     this.updateHudSnapshot();
@@ -445,6 +460,8 @@ export class Simulation {
     this.wave = MAX_WAVES;
     this.waitingForUpgrade = false;
     this.waveClearDelay = 0;
+    this.pendingSpawnTimer = 0;
+    this.pendingSpawnBoss = false;
     this.bossDefeated = false;
     this.startCapitalBoss();
 
@@ -556,7 +573,10 @@ export class Simulation {
     this.enemies.length = 0;
     this.space.clearEnemyMeshes();
 
-    this.spawnWave(1);
+    this.pendingSpawnTimer = 1.0;
+    this.pendingSpawnBoss = false;
+    this.bannerText = '';
+    this.bannerTimer = 0;
     this.syncPlayerRig(0);
     this.updateCamera(1);
     this.syncPoolsToMeshes();
@@ -816,21 +836,28 @@ export class Simulation {
     this.bannerTimer = Math.max(0, this.bannerTimer - dt);
     this.shakeTimer = Math.max(0, this.shakeTimer - dt);
 
-    // Wave / Boss progression
-    if (this.bossStage === 'NONE') {
+    // Handle 1s delayed spawn after 3-2-1-GO!
+    if (this.pendingSpawnTimer > 0) {
+      this.pendingSpawnTimer = Math.max(0, this.pendingSpawnTimer - dt);
+      if (this.pendingSpawnTimer === 0) {
+        if (this.pendingSpawnBoss) {
+          this.pendingSpawnBoss = false;
+          this.startCapitalBoss();
+        } else {
+          this.spawnWave(this.wave);
+        }
+      }
+    } else if (this.bossStage === 'NONE' && !this.bossDefeated) {
+      // Wave completion check -> trigger blackout 3-card upgrade screen
       if (this.enemies.length === 0) {
         this.waveClearDelay += dt;
-        if (this.waveClearDelay >= 1.5) {
+        if (this.waveClearDelay >= 1.2) {
           this.waveClearDelay = 0;
-          if (this.wave < MAX_WAVES) {
-            this.audio.playWaveClear();
-            this.audio.updateEngine(false, 0, false);
-            this.waitingForUpgrade = true;
-            this.onRequestUpgrade(this.wave);
-            return;
-          } else if (!this.bossDefeated) {
-            this.startCapitalBoss();
-          }
+          this.audio.playWaveClear();
+          this.audio.updateEngine(false, 0, false);
+          this.waitingForUpgrade = true;
+          this.onRequestUpgrade(this.wave);
+          return;
         }
       }
     }
@@ -1073,8 +1100,12 @@ export class Simulation {
 
     muzzleObj.getWorldPosition(slot.pos);
 
-    this.tmpForward.set(0, 0, -1).applyQuaternion(this.playerQuat);
-    this.tmpVecA.copy(this.playerPos).addScaledVector(this.tmpForward, 190);
+    // Converge lasers directly through the active reticle (raised in 1P cockpit, centered in 3P)
+    const reticleY = 0.41 + 0.09 * this.viewBlend;
+    const ndcY = 1 - reticleY * 2;
+    this.tmpVecC.set(0, ndcY, 0.5).unproject(this.camera);
+    this.tmpForward.subVectors(this.tmpVecC, this.camera.position).normalize();
+    this.tmpVecA.copy(this.camera.position).addScaledVector(this.tmpForward, 195);
 
     // Touch-friendly aim magnetism toward locked enemy or boss part
     if (this.lockTargetId !== null) {
@@ -1206,13 +1237,13 @@ export class Simulation {
       rig.group.position.copy(e.pos);
       rig.group.quaternion.copy(e.quat);
 
-      // Hit-flash white emissive feedback
+      // Hit-flash white emissive feedback (restores bright base glow)
       if (e.hitFlash > 0) {
         rig.hullMat.emissive.copy(this.colorWhite);
-        rig.hullMat.emissiveIntensity = 0.85;
+        rig.hullMat.emissiveIntensity = 0.9;
       } else {
-        rig.hullMat.emissive.copy(this.colorBlack);
-        rig.hullMat.emissiveIntensity = 0;
+        rig.hullMat.emissive.copy(this.colorEnemyEmissive);
+        rig.hullMat.emissiveIntensity = 0.45;
       }
 
       // Enemy laser fire
@@ -1763,6 +1794,8 @@ export class Simulation {
     h.lockProgress = this.lockProgress;
     h.bannerText = this.bannerText;
     h.bannerTimer = this.bannerTimer;
+    h.reticleX = 0.5;
+    h.reticleY = 0.41 + 0.09 * this.viewBlend;
 
     // Boss HUD bar state
     h.bossStage = this.bossStage;
