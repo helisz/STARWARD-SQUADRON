@@ -1850,9 +1850,9 @@ export class Simulation {
     // Sample world wingtip and nozzle positions anchored to the rolled hullGroup
     const hull = this.space.playerRig.hullGroup;
     hull.updateWorldMatrix(true, false);
-    this.trailTipL.set(-3.45, 0, 1.35).applyMatrix4(hull.matrixWorld);
-    this.trailTipR.set(3.45, 0, 1.35).applyMatrix4(hull.matrixWorld);
-    this.trailTipC.set(0, 0, 3.25).applyMatrix4(hull.matrixWorld);
+    this.trailTipL.copy(this.space.wingTipLeftLocal).applyMatrix4(hull.matrixWorld);
+    this.trailTipR.copy(this.space.wingTipRightLocal).applyMatrix4(hull.matrixWorld);
+    this.trailTipC.copy(this.space.centerTailLocal).applyMatrix4(hull.matrixWorld);
 
     this.trailSampleTimer += dt;
     if (this.trailSampleTimer >= 0.018) {
@@ -1870,8 +1870,8 @@ export class Simulation {
 
     if (!showTrails) return;
 
-    const wingWidth = this.rollTimer > 0 || this.boostActive ? 0.24 : 0.14;
-    const centerWidth = this.boostActive ? 0.56 : 0.26;
+    const wingWidth = this.rollTimer > 0 || this.boostActive ? 0.13 : 0.075;
+    const centerWidth = this.boostActive ? 0.34 : 0.16;
     this.updateTrailRibbonMesh(this.space.trailLeft, this.trailLeftPts, wingWidth);
     this.updateTrailRibbonMesh(this.space.trailRight, this.trailRightPts, wingWidth);
     this.updateTrailRibbonMesh(this.space.trailCenter, this.trailCenterPts, centerWidth);
