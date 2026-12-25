@@ -1008,12 +1008,16 @@ export class Simulation {
         }
       }
     } else if (this.bossStage === 'NONE' && !this.bossDefeated) {
-      // Wave completion check -> trigger blackout 3-card upgrade screen (W1..W4)
+      // Wave completion check -> show big "WAVE X CLEARED" banner first, then blackout 3-card upgrade screen
       if (this.enemies.length === 0) {
-        this.waveClearDelay += dt;
-        if (this.waveClearDelay >= 1.2) {
-          this.waveClearDelay = 0;
+        if (this.waveClearDelay === 0) {
           this.audio.playWaveClear();
+          this.bannerText = `WAVE ${this.wave} CLEARED`;
+          this.bannerTimer = 1.65;
+        }
+        this.waveClearDelay += dt;
+        if (this.waveClearDelay >= 1.65) {
+          this.waveClearDelay = 0;
           this.audio.updateEngine(false, 0, false);
           this.waitingForUpgrade = true;
           this.onRequestUpgrade(this.wave);

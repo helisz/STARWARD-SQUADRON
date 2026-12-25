@@ -71,15 +71,26 @@ export class HudRenderer {
 
     // Wave / stage banner (hidden during initial 3-2-1 countdown)
     if (!snap.countdownText && snap.bannerTimer > 0 && snap.bannerText) {
+      const isCleared = snap.bannerText.includes('CLEARED');
       const alpha = Math.min(1, snap.bannerTimer);
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = 'bold 14px "Press Start 2P", monospace';
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#07111f';
-      ctx.fillText(snap.bannerText, this.width * 0.5 + 2, this.height * 0.24 + 2);
-      ctx.fillStyle = '#ffd166';
-      ctx.fillText(snap.bannerText, this.width * 0.5, this.height * 0.24);
+      ctx.textBaseline = 'middle';
+      if (isCleared) {
+        const fontSize = Math.min(30, Math.max(18, Math.floor(this.width * 0.026)));
+        ctx.font = `bold ${fontSize}px "Press Start 2P", monospace`;
+        ctx.fillStyle = '#040a16';
+        ctx.fillText(snap.bannerText, this.width * 0.5 + 3, this.height * 0.42 + 3);
+        ctx.fillStyle = '#52ff9b';
+        ctx.fillText(snap.bannerText, this.width * 0.5, this.height * 0.42);
+      } else {
+        ctx.font = 'bold 14px "Press Start 2P", monospace';
+        ctx.fillStyle = '#07111f';
+        ctx.fillText(snap.bannerText, this.width * 0.5 + 2, this.height * 0.24 + 2);
+        ctx.fillStyle = '#ffd166';
+        ctx.fillText(snap.bannerText, this.width * 0.5, this.height * 0.24);
+      }
       ctx.restore();
     }
 

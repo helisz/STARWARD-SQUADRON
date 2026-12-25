@@ -296,6 +296,85 @@ export class UIManager {
     }
   }
 
+  private getUpgradeIconSvg(id: UpgradeId): string {
+    switch (id) {
+      case 'rapid_blaster':
+        // Twin blaster bolts + muzzle flare (16x16 pixel grid)
+        return `<svg class="upgrade-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="2" y="10" width="3" height="4" fill="#5b6d85"/>
+          <rect x="11" y="10" width="3" height="4" fill="#5b6d85"/>
+          <rect x="3" y="2" width="1" height="8" fill="#52ff9b"/>
+          <rect x="2" y="4" width="3" height="4" fill="#52ff9b"/>
+          <rect x="3" y="4" width="1" height="4" fill="#ffffff"/>
+          <rect x="12" y="2" width="1" height="8" fill="#52ff9b"/>
+          <rect x="11" y="4" width="3" height="4" fill="#52ff9b"/>
+          <rect x="12" y="4" width="1" height="4" fill="#ffffff"/>
+          <rect x="7" y="1" width="2" height="9" fill="#52ff9b"/>
+          <rect x="7" y="3" width="2" height="5" fill="#ffffff"/>
+        </svg>`;
+      case 'overcharged_shield':
+        // Glowing hex energy shield + plus core
+        return `<svg class="upgrade-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="4" y="1" width="8" height="2" fill="#48e5ff"/>
+          <rect x="2" y="3" width="12" height="7" fill="#133d5c"/>
+          <rect x="2" y="3" width="2" height="7" fill="#48e5ff"/>
+          <rect x="12" y="3" width="2" height="7" fill="#48e5ff"/>
+          <rect x="4" y="10" width="8" height="2" fill="#133d5c"/>
+          <rect x="3" y="10" width="2" height="2" fill="#48e5ff"/>
+          <rect x="11" y="10" width="2" height="2" fill="#48e5ff"/>
+          <rect x="5" y="12" width="6" height="2" fill="#48e5ff"/>
+          <rect x="7" y="14" width="2" height="1" fill="#48e5ff"/>
+          <rect x="7" y="4" width="2" height="6" fill="#ffffff"/>
+          <rect x="5" y="6" width="6" height="2" fill="#ffffff"/>
+        </svg>`;
+      case 'extra_missiles':
+        // Twin red-tipped homing missiles with exhaust
+        return `<svg class="upgrade-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="4" y="1" width="2" height="2" fill="#ff4d5e"/>
+          <rect x="3" y="3" width="4" height="7" fill="#d8e2f0"/>
+          <rect x="2" y="8" width="6" height="2" fill="#ffbe3b"/>
+          <rect x="4" y="10" width="2" height="3" fill="#ff9f43"/>
+          <rect x="4" y="13" width="2" height="2" fill="#fff2c2"/>
+          <rect x="10" y="2" width="2" height="2" fill="#ff4d5e"/>
+          <rect x="9" y="4" width="4" height="7" fill="#d8e2f0"/>
+          <rect x="8" y="9" width="6" height="2" fill="#ffbe3b"/>
+          <rect x="10" y="11" width="2" height="2" fill="#ff9f43"/>
+          <rect x="10" y="13" width="2" height="2" fill="#fff2c2"/>
+        </svg>`;
+      case 'vector_thrusters':
+        // Afterburner twin chevron jet + bright exhaust
+        return `<svg class="upgrade-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="7" y="1" width="2" height="2" fill="#ff9f43"/>
+          <rect x="5" y="3" width="6" height="2" fill="#ff9f43"/>
+          <rect x="3" y="5" width="3" height="2" fill="#ff9f43"/>
+          <rect x="10" y="5" width="3" height="2" fill="#ff9f43"/>
+          <rect x="7" y="6" width="2" height="2" fill="#ffd166"/>
+          <rect x="5" y="8" width="6" height="2" fill="#ffd166"/>
+          <rect x="3" y="10" width="3" height="2" fill="#ffd166"/>
+          <rect x="10" y="10" width="3" height="2" fill="#ffd166"/>
+          <rect x="6" y="12" width="4" height="2" fill="#ffffff"/>
+          <rect x="7" y="14" width="2" height="1" fill="#48e5ff"/>
+        </svg>`;
+      case 'emp_amplifier':
+        // Purple EMP shockwave ring + lightning bolt
+        return `<svg class="upgrade-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="5" y="1" width="6" height="1" fill="#c084fc"/>
+          <rect x="2" y="3" width="2" height="2" fill="#c084fc"/>
+          <rect x="12" y="3" width="2" height="2" fill="#c084fc"/>
+          <rect x="1" y="5" width="1" height="6" fill="#c084fc"/>
+          <rect x="14" y="5" width="1" height="6" fill="#c084fc"/>
+          <rect x="2" y="11" width="2" height="2" fill="#c084fc"/>
+          <rect x="12" y="11" width="2" height="2" fill="#c084fc"/>
+          <rect x="5" y="14" width="6" height="1" fill="#c084fc"/>
+          <rect x="8" y="3" width="3" height="2" fill="#ffffff"/>
+          <rect x="6" y="5" width="4" height="2" fill="#ffffff"/>
+          <rect x="5" y="7" width="6" height="2" fill="#e9d5ff"/>
+          <rect x="7" y="9" width="3" height="2" fill="#ffffff"/>
+          <rect x="6" y="11" width="2" height="2" fill="#ffffff"/>
+        </svg>`;
+    }
+  }
+
   public showUpgrades(completedWave: number): void {
     // Pick 3 random upgrades from UPGRADE_POOL
     const shuffled = [...UPGRADE_POOL].sort(() => Math.random() - 0.5).slice(0, 3);
@@ -303,6 +382,7 @@ export class UIManager {
       .map(
         (u: UpgradeOption) => `
           <button type="button" class="upgrade-card" data-upgrade="${u.id}" style="border-color: ${u.accent}">
+            <div class="upgrade-icon-wrap" style="border-color: ${u.accent}">${this.getUpgradeIconSvg(u.id)}</div>
             <strong style="color: ${u.accent}">${u.title}</strong>
             <span>${u.desc}</span>
           </button>
