@@ -61,6 +61,9 @@ export class UIManager {
 
   // Screens
   private readonly bootEl: HTMLDivElement;
+  private readonly bootBarFill: HTMLDivElement;
+  private readonly bootStatusEl: HTMLSpanElement;
+  private readonly bootPctEl: HTMLSpanElement;
   private readonly mainMenuEl: HTMLDivElement;
   private readonly stageSelectEl: HTMLDivElement;
   private readonly pauseMenuEl: HTMLDivElement;
@@ -150,16 +153,23 @@ export class UIManager {
     this.toastEl.className = 'toast hidden';
     this.root.appendChild(this.toastEl);
 
-    // BOOT screen
+    // BOOT screen (real 3D asset preload progress bar)
     this.bootEl = document.createElement('div');
     this.bootEl.className = 'overlay-screen';
     this.bootEl.innerHTML = `
       <div class="panel boot-panel">
-        <div class="title-sub">INITIALIZING SYSTEMS</div>
+        <div class="title-sub">INITIALIZING FLIGHT SYSTEMS</div>
         <div class="title-main">STARWARD<br/>SQUADRON</div>
         <div class="boot-bar"><div class="boot-bar-fill"></div></div>
+        <div class="boot-meta">
+          <span class="boot-status">LOADING 3D FLEET ASSETS...</span>
+          <span class="boot-pct">0%</span>
+        </div>
       </div>
     `;
+    this.bootBarFill = this.bootEl.querySelector('.boot-bar-fill') as HTMLDivElement;
+    this.bootStatusEl = this.bootEl.querySelector('.boot-status') as HTMLSpanElement;
+    this.bootPctEl = this.bootEl.querySelector('.boot-pct') as HTMLSpanElement;
     this.root.appendChild(this.bootEl);
 
     // MAIN_MENU screen
@@ -363,6 +373,13 @@ export class UIManager {
 
     this.syncUtilityIcons();
     this.renderSettingsModal();
+  }
+
+  public setBootProgress(ratio: number, statusText: string): void {
+    const pct = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+    this.bootBarFill.style.width = `${pct}%`;
+    this.bootStatusEl.textContent = statusText;
+    this.bootPctEl.textContent = `${pct}%`;
   }
 
   public updateSettings(settings: GameSettings): void {

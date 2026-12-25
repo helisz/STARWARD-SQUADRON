@@ -233,15 +233,24 @@ window.addEventListener('pointerdown', (e) => {
 window.addEventListener('resize', resizeAll);
 resizeAll();
 
-// BOOT prewarm: compile shaders & render one frame to prevent first-shot hitch
-pipeline.prewarm(space.scene, sim.camera);
+// BOOT preload: load all 3D GLB models with live progress bar, then prewarm shaders & open MAIN_MENU
 ui.setScreen('BOOT');
-window.setTimeout(() => {
-  if (screen === 'BOOT') {
-    screen = 'MAIN_MENU';
-    ui.setScreen('MAIN_MENU');
-  }
-}, 750);
+ui.setBootProgress(0.04, 'LOADING 3D FLEET ASSETS...');
+void space
+  .loadCustomModels((ratio, status) => {
+    ui.setBootProgress(0.04 + ratio * 0.9, status);
+  })
+  .then(() => {
+    ui.setBootProgress(0.96, 'COMPILING SHADERS...');
+    pipeline.prewarm(space.scene, sim.camera);
+    ui.setBootProgress(1.0, 'ALL SYSTEMS READY');
+    window.setTimeout(() => {
+      if (screen === 'BOOT') {
+        screen = 'MAIN_MENU';
+        ui.setScreen('MAIN_MENU');
+      }
+    }, 220);
+  });
 
 // Main RAF loop
 let lastTime = performance.now();

@@ -376,9 +376,6 @@ export class SpaceScene {
     this.trailRight = this.createTrailRibbon(0xa6e4ff, 0.26);
     this.trailCenter = this.createTrailRibbon(0xffa852, 0.34);
     this.scene.add(this.trailLeft, this.trailRight, this.trailCenter);
-
-    // Load custom high-detail GLB models asynchronously (keeps procedural fallback until ready)
-    this.loadCustomModels();
   }
 
   private enhanceGlbMaterials(root: THREE.Object3D): void {
@@ -401,204 +398,243 @@ export class SpaceScene {
     });
   }
 
-  private loadCustomModels(): void {
+  public loadCustomModels(
+    onProgress?: (ratio: number, status: string) => void,
+  ): Promise<void> {
     const loader = new GLTFLoader();
     const base = import.meta.env.BASE_URL || './';
+    const expected = [6835204, 6651200];
+    const progress = [0, 0];
+
+    const emitProgress = (status: string) => {
+      const avg = (progress[0] + progress[1]) * 0.5;
+      onProgress?.(Math.max(0, Math.min(1, avg)), status);
+    };
+
+    emitProgress('LOADING 3D FLEET ASSETS...');
 
     // 1. Player X-Fighter GLB
-    loader.load(
-      `${base}models/xfighter.glb`,
-      (gltf) => {
-        const model = gltf.scene;
-        this.enhanceGlbMaterials(model);
+    const loadFighter = new Promise<void>((resolve) => {
+      loader.load(
+        `${base}models/xfighter.glb`,
+        (gltf) => {
+          const model = gltf.scene;
+          this.enhanceGlbMaterials(model);
 
-        // Rotate so long nose points along -Z (forward in our game)
-        model.rotation.y = Math.PI / 2;
-        model.updateMatrixWorld(true);
+          // Rotate -90 deg Y so nose points forward along -Z and thrusters face +Z
+          model.rotation.y = -Math.PI / 2;
+          model.updateMatrixWorld(true);
 
-        const rawBox = new THREE.Box3().setFromObject(model);
-        const rawSize = rawBox.getSize(new THREE.Vector3());
-        const targetSpan = 7.4;
-        const scale = targetSpan / Math.max(0.01, rawSize.x);
-        model.scale.setScalar(scale);
-        model.updateMatrixWorld(true);
+          const rawBox = new THREE.Box3().setFromObject(model);
+          const rawSize = rawBox.getSize(new THREE.Vector3());
+          const targetSpan = 7.4;
+          const scale = targetSpan / Math.max(0.01, rawSize.x);
+          model.scale.setScalar(scale);
+          model.updateMatrixWorld(true);
 
-        // Center model on hullGroup origin
-        const scaledBox = new THREE.Box3().setFromObject(model);
-        const center = scaledBox.getCenter(new THREE.Vector3());
-        model.position.sub(center);
-        model.updateMatrixWorld(true);
+          // Center model on hullGroup origin
+          const scaledBox = new THREE.Box3().setFromObject(model);
+          const center = scaledBox.getCenter(new THREE.Vector3());
+          model.position.sub(center);
+          model.updateMatrixWorld(true);
 
-        const finalBox = new THREE.Box3().setFromObject(model);
-        const finalSize = finalBox.getSize(new THREE.Vector3());
+          const finalBox = new THREE.Box3().setFromObject(model);
+          const finalSize = finalBox.getSize(new THREE.Vector3());
 
-        // Clear procedural hull meshes & thruster lists
-        while (this.playerRig.hullGroup.children.length > 0) {
-          this.playerRig.hullGroup.remove(this.playerRig.hullGroup.children[0]);
-        }
-        this.playerRig.thrusterFlames.length = 0;
-        this.playerRig.thrusterCores.length = 0;
+          // Clear procedural hull meshes & thruster lists
+          while (this.playerRig.hullGroup.children.length > 0) {
+            this.playerRig.hullGroup.remove(this.playerRig.hullGroup.children[0]);
+          }
+          this.playerRig.thrusterFlames.length = 0;
+          this.playerRig.thrusterCores.length = 0;
 
-        this.playerRig.hullGroup.add(model);
+          this.playerRig.hullGroup.add(model);
 
-        // Add 4 aligned thruster flames + white plasma cores at the rear engine nozzles
-        const flameOuterMat = new THREE.MeshBasicMaterial({
-          color: 0xff7b2e,
-          transparent: true,
-          opacity: 0.9,
-        });
-        const flameCoreMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc });
-        const rearZ = finalBox.max.z - finalSize.z * 0.08;
-        const engX = finalSize.x * 0.145;
-        const engY = finalSize.y * 0.14;
+          // Add 4 aligned thruster flames + white plasma cores at the rear engine nozzles
+          const flameOuterMat = new THREE.MeshBasicMaterial({
+            color: 0xff7b2e,
+            transparent: true,
+            opacity: 0.9,
+          });
+          const flameCoreMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc });
+          const rearZ = finalBox.max.z - finalSize.z * 0.08;
+          const engX = finalSize.x * 0.145;
+          const engY = finalSize.y * 0.14;
 
-        const nozzleCoords: [number, number][] = [
-          [-engX, engY],
-          [-engX, -engY],
-          [engX, engY],
-          [engX, -engY],
-        ];
-        nozzleCoords.forEach(([nx, ny], idx) => {
-          const socket = new THREE.Object3D();
-          socket.name = `socket_thruster_0${idx + 1}`;
-          socket.position.set(nx, ny, rearZ);
-          this.playerRig.hullGroup.add(socket);
+          const nozzleCoords: [number, number][] = [
+            [-engX, engY],
+            [-engX, -engY],
+            [engX, engY],
+            [engX, -engY],
+          ];
+          nozzleCoords.forEach(([nx, ny], idx) => {
+            const socket = new THREE.Object3D();
+            socket.name = `socket_thruster_0${idx + 1}`;
+            socket.position.set(nx, ny, rearZ);
+            this.playerRig.hullGroup.add(socket);
 
-          const flameGeo = new THREE.ConeGeometry(0.19, 1.45, 8);
-          flameGeo.rotateX(Math.PI / 2);
-          const flame = new THREE.Mesh(flameGeo, flameOuterMat);
-          flame.position.set(0, 0, 0.72);
-          socket.add(flame);
-          this.playerRig.thrusterFlames.push(flame);
+            const flameGeo = new THREE.ConeGeometry(0.19, 1.45, 8);
+            flameGeo.rotateX(Math.PI / 2);
+            const flame = new THREE.Mesh(flameGeo, flameOuterMat);
+            flame.position.set(0, 0, 0.72);
+            socket.add(flame);
+            this.playerRig.thrusterFlames.push(flame);
 
-          const coreGeo = new THREE.ConeGeometry(0.095, 0.95, 8);
-          coreGeo.rotateX(Math.PI / 2);
-          const core = new THREE.Mesh(coreGeo, flameCoreMat);
-          core.position.set(0, 0, 0.46);
-          socket.add(core);
-          this.playerRig.thrusterCores.push(core);
-        });
+            const coreGeo = new THREE.ConeGeometry(0.095, 0.95, 8);
+            coreGeo.rotateX(Math.PI / 2);
+            const core = new THREE.Mesh(coreGeo, flameCoreMat);
+            core.position.set(0, 0, 0.46);
+            socket.add(core);
+            this.playerRig.thrusterCores.push(core);
+          });
 
-        // Align wingtip contrails & center engine trail to the actual GLB silhouette
-        const wingX = finalSize.x * 0.485;
-        const wingZ = finalBox.max.z - finalSize.z * 0.24;
-        this.wingTipLeftLocal.set(-wingX, 0, wingZ);
-        this.wingTipRightLocal.set(wingX, 0, wingZ);
-        this.centerTailLocal.set(0, 0, rearZ + 0.35);
-      },
-      undefined,
-      () => {
-        // Silently keep procedural fallback if model fails to load
-      },
-    );
+          // Align wingtip contrails & center engine trail to the actual GLB silhouette
+          const wingX = finalSize.x * 0.485;
+          const wingZ = finalBox.max.z - finalSize.z * 0.24;
+          this.wingTipLeftLocal.set(-wingX, 0, wingZ);
+          this.wingTipRightLocal.set(wingX, 0, wingZ);
+          this.centerTailLocal.set(0, 0, rearZ + 0.35);
+
+          progress[0] = 1;
+          emitProgress('INTERCEPTOR ONLINE');
+          resolve();
+        },
+        (evt) => {
+          const total = evt.lengthComputable && evt.total > 0 ? evt.total : expected[0];
+          progress[0] = Math.min(0.98, evt.loaded / total);
+          emitProgress('LOADING INTERCEPTOR MODEL...');
+        },
+        () => {
+          progress[0] = 1;
+          emitProgress('USING FALLBACK HULL');
+          resolve();
+        },
+      );
+    });
 
     // 2. Dreadnought Capital Ship GLB + Giant Rear Thruster Nozzles
-    loader.load(
-      `${base}models/dreadnought.glb`,
-      (gltf) => {
-        const model = gltf.scene;
-        this.enhanceGlbMaterials(model);
+    const loadDreadnought = new Promise<void>((resolve) => {
+      loader.load(
+        `${base}models/dreadnought.glb`,
+        (gltf) => {
+          const model = gltf.scene;
+          this.enhanceGlbMaterials(model);
 
-        // Rotate so bow points along -Z (matching procedural capital ship)
-        model.rotation.y = Math.PI / 2;
-        model.updateMatrixWorld(true);
+          // Rotate -90 deg Y so bow points forward along -Z and stern faces +Z
+          model.rotation.y = -Math.PI / 2;
+          model.updateMatrixWorld(true);
 
-        const rawBox = new THREE.Box3().setFromObject(model);
-        const rawSize = rawBox.getSize(new THREE.Vector3());
-        const targetLength = 210;
-        const scale = targetLength / Math.max(0.01, rawSize.z);
-        model.scale.setScalar(scale);
-        model.updateMatrixWorld(true);
+          const rawBox = new THREE.Box3().setFromObject(model);
+          const rawSize = rawBox.getSize(new THREE.Vector3());
+          const targetLength = 210;
+          const scale = targetLength / Math.max(0.01, rawSize.z);
+          model.scale.setScalar(scale);
+          model.updateMatrixWorld(true);
 
-        const scaledBox = new THREE.Box3().setFromObject(model);
-        const center = scaledBox.getCenter(new THREE.Vector3());
-        model.position.sub(center);
-        model.updateMatrixWorld(true);
+          const scaledBox = new THREE.Box3().setFromObject(model);
+          const center = scaledBox.getCenter(new THREE.Vector3());
+          model.position.sub(center);
+          model.updateMatrixWorld(true);
 
-        const finalBox = new THREE.Box3().setFromObject(model);
-        const finalSize = finalBox.getSize(new THREE.Vector3());
+          const finalBox = new THREE.Box3().setFromObject(model);
+          const finalSize = finalBox.getSize(new THREE.Vector3());
 
-        // Hide only old procedural hull meshes, keeping boss interactive parts & beacons
-        const keep = new Set<THREE.Object3D>([
-          ...this.capitalRig.shieldDomes,
-          ...this.capitalRig.turrets,
-          this.capitalRig.reactorCore,
-          ...this.capitalRig.navBeacons,
-        ]);
-        for (const child of this.capitalRig.group.children) {
-          if (!keep.has(child)) {
-            child.visible = false;
+          // Hide only old procedural hull meshes, keeping boss interactive parts & beacons
+          const keep = new Set<THREE.Object3D>([
+            ...this.capitalRig.shieldDomes,
+            ...this.capitalRig.turrets,
+            this.capitalRig.reactorCore,
+            ...this.capitalRig.navBeacons,
+          ]);
+          for (const child of this.capitalRig.group.children) {
+            if (!keep.has(child)) {
+              child.visible = false;
+            }
           }
-        }
 
-        this.capitalRig.group.add(model);
+          this.capitalRig.group.add(model);
 
-        // Add 5 GIANT rear thruster nozzles with glowing cyan-blue plasma exhausts
-        const nozzleMetal = new THREE.MeshStandardMaterial({
-          color: 0x3b485e,
-          roughness: 0.38,
-          metalness: 0.82,
-          envMapIntensity: 1.4,
-        });
-        const rimGlowMat = new THREE.MeshBasicMaterial({ color: 0x52e8ff });
-        const coreGlowMat = new THREE.MeshBasicMaterial({ color: 0xe6fbff });
-        const plumeMat = new THREE.MeshBasicMaterial({
-          color: 0x38d2ff,
-          transparent: true,
-          opacity: 0.45,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        });
+          // Add 5 GIANT rear thruster nozzles with glowing cyan-blue plasma exhausts
+          const nozzleMetal = new THREE.MeshStandardMaterial({
+            color: 0x3b485e,
+            roughness: 0.38,
+            metalness: 0.82,
+            envMapIntensity: 1.4,
+          });
+          const rimGlowMat = new THREE.MeshBasicMaterial({ color: 0x52e8ff });
+          const coreGlowMat = new THREE.MeshBasicMaterial({ color: 0xe6fbff });
+          const plumeMat = new THREE.MeshBasicMaterial({
+            color: 0x38d2ff,
+            transparent: true,
+            opacity: 0.45,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
 
-        const sternZ = finalBox.max.z - finalSize.z * 0.025;
-        const halfW = finalSize.x * 0.34;
-        const nozzleLayout: { x: number; y: number; r: number }[] = [
-          { x: 0, y: 0, r: 12.5 },
-          { x: -halfW * 0.56, y: 1.5, r: 9.2 },
-          { x: halfW * 0.56, y: 1.5, r: 9.2 },
-          { x: -halfW, y: -1.0, r: 6.8 },
-          { x: halfW, y: -1.0, r: 6.8 },
-        ];
+          const sternZ = finalBox.max.z - finalSize.z * 0.025;
+          const halfW = finalSize.x * 0.34;
+          const nozzleLayout: { x: number; y: number; r: number }[] = [
+            { x: 0, y: 0, r: 12.5 },
+            { x: -halfW * 0.56, y: 1.5, r: 9.2 },
+            { x: halfW * 0.56, y: 1.5, r: 9.2 },
+            { x: -halfW, y: -1.0, r: 6.8 },
+            { x: halfW, y: -1.0, r: 6.8 },
+          ];
 
-        for (const n of nozzleLayout) {
-          const pod = new THREE.Group();
-          pod.position.set(n.x, n.y, sternZ);
+          for (const n of nozzleLayout) {
+            const pod = new THREE.Group();
+            pod.position.set(n.x, n.y, sternZ);
 
-          // Heavy armored bell nozzle
-          const bellGeo = new THREE.CylinderGeometry(n.r * 0.78, n.r, n.r * 0.85, 16);
-          bellGeo.rotateX(Math.PI / 2);
-          const bell = new THREE.Mesh(bellGeo, nozzleMetal);
-          bell.position.z = n.r * 0.3;
-          pod.add(bell);
+            // Heavy armored bell nozzle
+            const bellGeo = new THREE.CylinderGeometry(n.r * 0.78, n.r, n.r * 0.85, 16);
+            bellGeo.rotateX(Math.PI / 2);
+            const bell = new THREE.Mesh(bellGeo, nozzleMetal);
+            bell.position.z = n.r * 0.3;
+            pod.add(bell);
 
-          // Glowing cyan plasma inner ring
-          const ringGeo = new THREE.CylinderGeometry(n.r * 0.72, n.r * 0.72, 1.4, 16);
-          ringGeo.rotateX(Math.PI / 2);
-          const ring = new THREE.Mesh(ringGeo, rimGlowMat);
-          ring.position.z = n.r * 0.68;
-          pod.add(ring);
+            // Glowing cyan plasma inner ring
+            const ringGeo = new THREE.CylinderGeometry(n.r * 0.72, n.r * 0.72, 1.4, 16);
+            ringGeo.rotateX(Math.PI / 2);
+            const ring = new THREE.Mesh(ringGeo, rimGlowMat);
+            ring.position.z = n.r * 0.68;
+            pod.add(ring);
 
-          // Hot white-cyan core disc
-          const coreGeo = new THREE.CircleGeometry(n.r * 0.52, 16);
-          const core = new THREE.Mesh(coreGeo, coreGlowMat);
-          core.position.z = n.r * 0.78;
-          pod.add(core);
+            // Hot white-cyan core disc
+            const coreGeo = new THREE.CircleGeometry(n.r * 0.52, 16);
+            const core = new THREE.Mesh(coreGeo, coreGlowMat);
+            core.position.z = n.r * 0.78;
+            pod.add(core);
 
-          // Giant additive plasma exhaust cone
-          const plumeGeo = new THREE.ConeGeometry(n.r * 0.72, n.r * 3.8, 16);
-          plumeGeo.rotateX(Math.PI / 2);
-          const plume = new THREE.Mesh(plumeGeo, plumeMat);
-          plume.position.z = n.r * 0.78 + n.r * 1.9;
-          pod.add(plume);
+            // Giant additive plasma exhaust cone
+            const plumeGeo = new THREE.ConeGeometry(n.r * 0.72, n.r * 3.8, 16);
+            plumeGeo.rotateX(Math.PI / 2);
+            const plume = new THREE.Mesh(plumeGeo, plumeMat);
+            plume.position.z = n.r * 0.78 + n.r * 1.9;
+            pod.add(plume);
 
-          this.capitalRig.group.add(pod);
-        }
-      },
-      undefined,
-      () => {
-        // Silently keep procedural fallback if model fails to load
-      },
-    );
+            this.capitalRig.group.add(pod);
+          }
+
+          progress[1] = 1;
+          emitProgress('DREADNOUGHT ONLINE');
+          resolve();
+        },
+        (evt) => {
+          const total = evt.lengthComputable && evt.total > 0 ? evt.total : expected[1];
+          progress[1] = Math.min(0.98, evt.loaded / total);
+          emitProgress('LOADING DREADNOUGHT MODEL...');
+        },
+        () => {
+          progress[1] = 1;
+          emitProgress('USING FALLBACK FLAGSHIP');
+          resolve();
+        },
+      );
+    });
+
+    return Promise.all([loadFighter, loadDreadnought]).then(() => {
+      onProgress?.(1, 'ALL SYSTEMS READY');
+    });
   }
 
   private createTrailRibbon(colorHex: number, opacity: number): THREE.Mesh {
