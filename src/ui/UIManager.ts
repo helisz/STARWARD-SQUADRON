@@ -22,6 +22,7 @@ export interface DevActions {
 }
 
 export interface UIActions {
+  onOpenStageSelect: () => void;
   onPlay: () => void;
   onResume: () => void;
   onRestart: () => void;
@@ -30,6 +31,7 @@ export interface UIActions {
   onToggleMute: () => void;
   onSettingsChange: (next: GameSettings) => void;
   onUnlockAudio: () => void;
+  onUiClick: () => void;
   onPickUpgrade: (id: UpgradeId) => void;
   dev: DevActions;
 }
@@ -60,6 +62,7 @@ export class UIManager {
   // Screens
   private readonly bootEl: HTMLDivElement;
   private readonly mainMenuEl: HTMLDivElement;
+  private readonly stageSelectEl: HTMLDivElement;
   private readonly pauseMenuEl: HTMLDivElement;
   private readonly upgradeEl: HTMLDivElement;
   private readonly resultEl: HTMLDivElement;
@@ -164,12 +167,13 @@ export class UIManager {
     this.mainMenuEl.className = 'overlay-screen menu-transparent hidden';
     this.mainMenuEl.innerHTML = `
       <div class="menu-stack">
-        <div class="title-tag">SECTOR 07 // ALPHA SLICE</div>
+        <div class="title-tag">ORBITAL INTERCEPTOR COMMAND</div>
         <h1 class="title-hero">STARWARD<br/>SQUADRON</h1>
+        <div class="title-divider"></div>
         <div class="menu-buttons">
-          <button type="button" class="pixel-btn primary" data-action="play">PLAY</button>
-          <button type="button" class="pixel-btn" data-action="settings">SETTINGS</button>
-          <button type="button" class="pixel-btn" data-action="controls">CONTROLS</button>
+          <button type="button" class="tac-btn primary" data-action="sortie">SORTIE</button>
+          <button type="button" class="tac-btn" data-action="settings">SETTINGS</button>
+          <button type="button" class="tac-btn" data-action="controls">CONTROLS</button>
         </div>
         <div class="menu-hint">TOUCH-FIRST · 1P COCKPIT / 3P CHASE</div>
       </div>
@@ -178,24 +182,117 @@ export class UIManager {
       const btn = (e.target as HTMLElement).closest('button[data-action]') as HTMLButtonElement | null;
       if (!btn) return;
       this.actions.onUnlockAudio();
+      this.actions.onUiClick();
       const act = btn.dataset.action;
-      if (act === 'play') this.actions.onPlay();
+      if (act === 'sortie') this.actions.onOpenStageSelect();
       if (act === 'settings') this.openModal('SETTINGS');
       if (act === 'controls') this.openModal('CONTROLS');
     });
     this.root.appendChild(this.mainMenuEl);
+
+    // STAGE_SELECT screen (Operation 01 open, future operations locked)
+    this.stageSelectEl = document.createElement('div');
+    this.stageSelectEl.className = 'overlay-screen hidden';
+    this.stageSelectEl.innerHTML = `
+      <div class="panel stage-panel">
+        <div class="stage-header">
+          <div class="stage-header-left">
+            <div class="stage-kicker">CAMPAIGN THEATER</div>
+            <h2 class="panel-title">SELECT OPERATION</h2>
+          </div>
+          <button type="button" class="icon-btn" data-stage-action="back">← BACK</button>
+        </div>
+        <div class="stage-grid">
+          <button type="button" class="stage-card unlocked" data-stage="1">
+            <div class="stage-card-top">
+              <span class="stage-code">OPERATION 01</span>
+              <span class="stage-status">AVAILABLE</span>
+            </div>
+            <div class="stage-name">VANGUARD BELT</div>
+            <div class="stage-desc">Clear 5 hostile waves, intercept Elite Aces, and dismantle the Dreadnought Flagship.</div>
+            <div class="stage-footer">
+              <span>5 WAVES · BOSS</span>
+              <span class="stage-deploy-cta">DEPLOY →</span>
+            </div>
+          </button>
+
+          <button type="button" class="stage-card locked" data-locked="true">
+            <div class="stage-card-top">
+              <span class="stage-code">OPERATION 02</span>
+              <span class="stage-status">LOCKED</span>
+            </div>
+            <div class="stage-name">HELIOS CORRIDOR</div>
+            <div class="stage-desc">High-speed canyon pursuit through solar-flare relay arrays and twin carrier escorts.</div>
+            <div class="stage-footer">
+              <span>SECTOR CLASSIFIED</span>
+              <span>COMING SOON</span>
+            </div>
+          </button>
+
+          <button type="button" class="stage-card locked" data-locked="true">
+            <div class="stage-card-top">
+              <span class="stage-code">OPERATION 03</span>
+              <span class="stage-status">LOCKED</span>
+            </div>
+            <div class="stage-name">ECLIPSE CITADEL</div>
+            <div class="stage-desc">Breach the orbital defense ring and neutralize long-range railgun batteries.</div>
+            <div class="stage-footer">
+              <span>SECTOR CLASSIFIED</span>
+              <span>COMING SOON</span>
+            </div>
+          </button>
+
+          <button type="button" class="stage-card locked" data-locked="true">
+            <div class="stage-card-top">
+              <span class="stage-code">OPERATION 04</span>
+              <span class="stage-status">LOCKED</span>
+            </div>
+            <div class="stage-name">SINGULARITY CORE</div>
+            <div class="stage-desc">Final deep-space armada assault around a collapsing gravity well.</div>
+            <div class="stage-footer">
+              <span>SECTOR CLASSIFIED</span>
+              <span>COMING SOON</span>
+            </div>
+          </button>
+        </div>
+      </div>
+    `;
+    this.stageSelectEl.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+      const backBtn = target.closest('[data-stage-action="back"]');
+      if (backBtn) {
+        this.actions.onUnlockAudio();
+        this.actions.onMainMenu();
+        return;
+      }
+      const card = target.closest('button.stage-card') as HTMLButtonElement | null;
+      if (!card) return;
+      this.actions.onUnlockAudio();
+      if (card.dataset.locked === 'true') {
+        card.classList.remove('shake-locked');
+        void card.offsetWidth;
+        card.classList.add('shake-locked');
+        this.showToast('OPERATION LOCKED · COMING SOON');
+        return;
+      }
+      if (card.dataset.stage === '1') {
+        this.actions.onPlay();
+      }
+    });
+    this.root.appendChild(this.stageSelectEl);
 
     // PAUSE_MENU screen
     this.pauseMenuEl = document.createElement('div');
     this.pauseMenuEl.className = 'overlay-screen hidden';
     this.pauseMenuEl.innerHTML = `
       <div class="panel menu-panel">
+        <div class="title-tag" style="margin-bottom: 8px; display: inline-block;">SYSTEM STANDBY</div>
         <h2 class="panel-title">PAUSED</h2>
         <div class="menu-buttons">
-          <button type="button" class="pixel-btn primary" data-action="resume">RESUME</button>
-          <button type="button" class="pixel-btn" data-action="restart">RESTART</button>
-          <button type="button" class="pixel-btn" data-action="settings">SETTINGS</button>
-          <button type="button" class="pixel-btn" data-action="menu">MAIN MENU</button>
+          <button type="button" class="tac-btn primary" data-action="resume">RESUME</button>
+          <button type="button" class="tac-btn" data-action="restart">RETRY WAVE</button>
+          <button type="button" class="tac-btn" data-action="settings">SETTINGS</button>
+          <button type="button" class="tac-btn" data-action="menu">MAIN MENU</button>
         </div>
       </div>
     `;
@@ -205,12 +302,15 @@ export class UIManager {
       const act = btn.dataset.action;
       if (act === 'resume') this.actions.onResume();
       if (act === 'restart') this.actions.onRestart();
-      if (act === 'settings') this.openModal('SETTINGS');
+      if (act === 'settings') {
+        this.actions.onUiClick();
+        this.openModal('SETTINGS');
+      }
       if (act === 'menu') this.actions.onMainMenu();
     });
     this.root.appendChild(this.pauseMenuEl);
 
-    // UPGRADE screen (full black screen with 3 pop-in upgrade cards)
+    // UPGRADE screen (full blackout with 3 pop-in upgrade cards)
     this.upgradeEl = document.createElement('div');
     this.upgradeEl.className = 'overlay-screen upgrade-blackout hidden';
     this.root.appendChild(this.upgradeEl);
@@ -230,7 +330,7 @@ export class UIManager {
     this.controlsModal.className = 'overlay-screen modal-layer hidden';
     this.controlsModal.innerHTML = `
       <div class="panel modal-panel">
-        <h2 class="panel-title">CONTROLS</h2>
+        <h2 class="panel-title">FLIGHT CONTROLS</h2>
         <div class="controls-grid">
           <div class="ctrl-head">TOUCH (PRIMARY)</div>
           <div>LEFT STICK</div><div>STEER YAW / PITCH</div>
@@ -238,7 +338,7 @@ export class UIManager {
           <div>FIRE</div><div>BLASTER CANNON</div>
           <div>MSL</div><div>LOCK-ON MISSILE</div>
           <div>BST / DRF</div><div>BOOST / DRIFT</div>
-          <div>ROLL / EMP</div><div>EVADE / PULSE</div>
+          <div>ROLL / EMP</div><div>4-WAY EVADE / PULSE</div>
           <div>1P/3P</div><div>TOGGLE CAMERA</div>
           <div>BAL/WPN/SHD/ENG</div><div>POWER ALLOC</div>
           <div class="ctrl-head">KEYBOARD FALLBACK</div>
@@ -248,10 +348,11 @@ export class UIManager {
           <div>V OR C / 1-4</div><div>VIEW / POWER</div>
           <div>ESC OR P / M</div><div>PAUSE / MUTE</div>
         </div>
-        <button type="button" class="pixel-btn primary" data-close>CLOSE</button>
+        <button type="button" class="tac-btn primary" data-close>CLOSE</button>
       </div>
     `;
     this.controlsModal.querySelector('[data-close]')?.addEventListener('click', () => {
+      this.actions.onUiClick();
       this.openModal('NONE');
     });
     this.root.appendChild(this.controlsModal);
@@ -278,6 +379,7 @@ export class UIManager {
 
     this.bootEl.classList.toggle('hidden', screen !== 'BOOT');
     this.mainMenuEl.classList.toggle('hidden', screen !== 'MAIN_MENU');
+    this.stageSelectEl.classList.toggle('hidden', screen !== 'STAGE_SELECT');
     this.pauseMenuEl.classList.toggle('hidden', screen !== 'PAUSE_MENU');
     this.upgradeEl.classList.toggle('hidden', screen !== 'UPGRADE');
     this.resultEl.classList.toggle('hidden', screen !== 'RESULT');
@@ -287,7 +389,7 @@ export class UIManager {
     this.pauseBtn.classList.toggle('hidden', !inGame);
     this.devBtn.classList.toggle('hidden', !inGame);
     this.hudStats.classList.toggle('hidden', !inGame);
-    this.versionBadge.classList.toggle('hidden', screen !== 'MAIN_MENU');
+    this.versionBadge.classList.toggle('hidden', screen !== 'MAIN_MENU' && screen !== 'STAGE_SELECT');
     this.cacheBtn.classList.toggle('hidden', screen !== 'MAIN_MENU');
     if (!inGame) {
       this.devOpen = false;
@@ -424,8 +526,8 @@ export class UIManager {
           <div><span>TIME</span><strong>${timeStr}</strong></div>
         </div>
         <div class="menu-buttons">
-          <button type="button" class="pixel-btn primary" data-action="retry">RETRY</button>
-          <button type="button" class="pixel-btn" data-action="menu">MAIN MENU</button>
+          <button type="button" class="tac-btn primary" data-action="retry">RETRY</button>
+          <button type="button" class="tac-btn" data-action="menu">MAIN MENU</button>
         </div>
       </div>
     `;
@@ -546,7 +648,7 @@ export class UIManager {
             </button>
           </div>
         </div>
-        <button type="button" class="pixel-btn primary" data-close>DONE</button>
+        <button type="button" class="tac-btn primary" data-close>DONE</button>
       </div>
     `;
 
@@ -584,6 +686,7 @@ export class UIManager {
 
     this.settingsModal.querySelectorAll('button[data-toggle]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        this.actions.onUiClick();
         const key = (btn as HTMLButtonElement).dataset.toggle;
         if (key === 'muted') this.settings.muted = !this.settings.muted;
         if (key === 'resolution') {
@@ -602,6 +705,7 @@ export class UIManager {
     });
 
     this.settingsModal.querySelector('[data-close]')?.addEventListener('click', () => {
+      this.actions.onUiClick();
       this.openModal('NONE');
     });
   }

@@ -1,7 +1,7 @@
 {
   "name": "starward-squadron",
   "private": true,
-  "version": "0.5.0-alpha",
+  "version": "0.6.0-alpha",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,9 +9,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "three": "^0.172.0",
+    "@fontsource/chakra-petch": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/press-start-2p": "^5.1.0",
-    "@fontsource/silkscreen": "^5.1.0"
+    "@fontsource/silkscreen": "^5.1.0",
+    "three": "^0.172.0"
   },
   "devDependencies": {
     "@types/three": "^0.172.0",

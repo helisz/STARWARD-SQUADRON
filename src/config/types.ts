@@ -1,6 +1,7 @@
 export type GameScreen =
   | 'BOOT'
   | 'MAIN_MENU'
+  | 'STAGE_SELECT'
   | 'IN_GAME_HUD'
   | 'UPGRADE'
   | 'PAUSE_MENU'

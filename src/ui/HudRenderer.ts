@@ -78,14 +78,14 @@ export class HudRenderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       if (isCleared) {
-        const fontSize = Math.min(30, Math.max(18, Math.floor(this.width * 0.026)));
-        ctx.font = `bold ${fontSize}px "Press Start 2P", monospace`;
+        const fontSize = Math.min(44, Math.max(26, Math.floor(this.width * 0.036)));
+        ctx.font = `700 ${fontSize}px "Chakra Petch", sans-serif`;
         ctx.fillStyle = '#040a16';
         ctx.fillText(snap.bannerText, this.width * 0.5 + 3, this.height * 0.42 + 3);
-        ctx.fillStyle = '#52ff9b';
+        ctx.fillStyle = '#3ef2a8';
         ctx.fillText(snap.bannerText, this.width * 0.5, this.height * 0.42);
       } else {
-        ctx.font = 'bold 14px "Press Start 2P", monospace';
+        ctx.font = '700 20px "Chakra Petch", sans-serif';
         ctx.fillStyle = '#07111f';
         ctx.fillText(snap.bannerText, this.width * 0.5 + 2, this.height * 0.24 + 2);
         ctx.fillStyle = '#ffd166';
@@ -104,17 +104,17 @@ export class HudRenderer {
     if (snap.countdownText) {
       const isGo = snap.countdownText === 'GO!';
       ctx.save();
-      ctx.font = `bold ${isGo ? 38 : 54}px "Press Start 2P", monospace`;
+      ctx.font = `700 ${isGo ? 56 : 72}px "Chakra Petch", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#040a16';
       ctx.fillText(snap.countdownText, this.width * 0.5 + 4, this.height * 0.44 + 4);
-      ctx.fillStyle = isGo ? '#52ff9b' : '#ffd166';
+      ctx.fillStyle = isGo ? '#3ef2a8' : '#ffd166';
       ctx.fillText(snap.countdownText, this.width * 0.5, this.height * 0.44);
 
-      ctx.font = '10px "Silkscreen", monospace';
+      ctx.font = '700 13px "JetBrains Mono", monospace';
       ctx.fillStyle = '#9be7ff';
-      ctx.fillText(isGo ? 'ENGAGE HOSTILES' : 'LAUNCH SEQUENCE', this.width * 0.5, this.height * 0.44 + 44);
+      ctx.fillText(isGo ? 'ENGAGE HOSTILES' : 'LAUNCH SEQUENCE', this.width * 0.5, this.height * 0.44 + 50);
       ctx.restore();
     }
   }
@@ -167,7 +167,7 @@ export class HudRenderer {
 
     ctx.save();
     if (visible) {
-      ctx.font = 'bold 18px "Silkscreen", monospace';
+      ctx.font = '700 22px "Chakra Petch", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#040a16';
@@ -197,7 +197,7 @@ export class HudRenderer {
     const x = Math.round((this.width - w) * 0.5);
     const y = 52;
 
-    ctx.font = '8px "Silkscreen", monospace';
+    ctx.font = '700 11px "Chakra Petch", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffdd57';
     ctx.fillText(snap.bossLabel, this.width * 0.5, y - 4);
@@ -314,7 +314,7 @@ export class HudRenderer {
 
       if (m.isLocked || isBoss) {
         ctx.save();
-        ctx.font = '8px "Silkscreen", monospace';
+        ctx.font = '700 10px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = isMissileLocked ? '#ff384d' : baseColor;
         const prefix = m.label ? `${m.label} ` : isMissileLocked ? 'LOCK ' : '';
@@ -356,7 +356,7 @@ export class HudRenderer {
 
     // Flanking fighter-style SPD (left) and THR (right) brackets beside center reticle
     ctx.save();
-    ctx.font = '8px "Silkscreen", monospace';
+    ctx.font = '700 10px "JetBrains Mono", monospace';
     ctx.textBaseline = 'middle';
 
     // Subtle side brackets
@@ -398,7 +398,7 @@ export class HudRenderer {
     const cy = Math.round(this.height * 0.5);
     if (snap.driftActive || snap.boostActive || snap.rollActive) {
       ctx.save();
-      ctx.font = '8px "Silkscreen", monospace';
+      ctx.font = '700 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = snap.driftActive ? '#ffe066' : snap.boostActive ? '#52e8ff' : '#52ff9b';
       ctx.fillText(
@@ -422,7 +422,7 @@ export class HudRenderer {
     this.drawRadar(radarX, radarY, radarR, snap);
 
     if (snap.driftActive || snap.boostActive || snap.rollActive) {
-      ctx.font = '9px "Silkscreen", monospace';
+      ctx.font = '700 11px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = snap.driftActive ? '#ffe066' : snap.boostActive ? '#52e8ff' : '#52ff9b';
       ctx.fillText(
@@ -511,7 +511,7 @@ export class HudRenderer {
     ctx.fillStyle = color;
     ctx.fillRect(x + 1, y + 1, Math.round((w - 2) * clamped), h - 2);
 
-    ctx.font = '7px "Silkscreen", monospace';
+    ctx.font = '700 9px "JetBrains Mono", monospace';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#ffffff';
     ctx.fillText(label, x + 3, y + h - 1);
@@ -527,7 +527,7 @@ export class HudRenderer {
     ];
     items.forEach((it, idx) => {
       const ix = x + idx * 58;
-      ctx.font = '7px "Silkscreen", monospace';
+      ctx.font = '700 9px "JetBrains Mono", monospace';
       ctx.textAlign = 'left';
       ctx.fillStyle = it.col;
       ctx.fillText(it.label, ix, y + 7);

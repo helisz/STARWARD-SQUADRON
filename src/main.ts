@@ -47,6 +47,11 @@ function updatePostFx(boostFactor: number, dangerFactor: number): void {
 
 const ui = new UIManager(uiRoot, settings, {
   onUnlockAudio: () => audio.unlock(),
+  onUiClick: () => audio.playUiClick(),
+  onOpenStageSelect: () => {
+    screen = 'STAGE_SELECT';
+    ui.setScreen(screen);
+  },
   onPlay: () => startGame(),
   onResume: () => resumeGame(),
   onRestart: () => restartGame(),
@@ -195,7 +200,8 @@ window.addEventListener('keydown', (e) => {
       ui.closeModal();
       return;
     }
-    if (screen === 'IN_GAME_HUD') pauseGame();
+    if (screen === 'STAGE_SELECT') returnToMenu();
+    else if (screen === 'IN_GAME_HUD') pauseGame();
     else if (screen === 'PAUSE_MENU') resumeGame();
   }
 });
@@ -243,7 +249,7 @@ function loop(now: number): void {
 
   ui.tickToast(dt);
 
-  if (screen === 'MAIN_MENU' || screen === 'BOOT') {
+  if (screen === 'MAIN_MENU' || screen === 'STAGE_SELECT' || screen === 'BOOT') {
     sim.stepMenuAttract(dt);
     pipeline.setInvertFlash(false);
     updatePostFx(0, 0);
