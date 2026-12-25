@@ -260,6 +260,11 @@ function loop(now: number): void {
 
   ui.tickToast(dt);
 
+  if (ui.touchControls.consumePausePressed()) {
+    if (screen === 'IN_GAME_HUD') pauseGame();
+    else if (screen === 'PAUSE_MENU') resumeGame();
+  }
+
   if (screen === 'MAIN_MENU' || screen === 'STAGE_SELECT' || screen === 'BOOT') {
     sim.stepMenuAttract(dt);
     pipeline.setInvertFlash(false);

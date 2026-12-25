@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   sensitivity: 1.0,
   invertY: false,
   autoChaseOnRoll: false,
+  inputMode: 'auto',
 };
 
 export function loadSettings(): GameSettings {
@@ -57,6 +58,12 @@ export function loadSettings(): GameSettings {
         typeof parsed.autoChaseOnRoll === 'boolean'
           ? parsed.autoChaseOnRoll
           : DEFAULT_SETTINGS.autoChaseOnRoll,
+      inputMode:
+        parsed.inputMode === 'auto' ||
+        parsed.inputMode === 'touch' ||
+        parsed.inputMode === 'gamepad'
+          ? parsed.inputMode
+          : DEFAULT_SETTINGS.inputMode,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

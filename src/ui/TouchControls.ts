@@ -1,4 +1,4 @@
-import type { ControlInput, EnergyPreset, HudSnapshot } from '../config/types';
+import type { ControlInput, EnergyPreset, HudSnapshot, InputMode } from '../config/types';
 
 export class TouchControls {
   public readonly element: HTMLDivElement;
@@ -35,6 +35,13 @@ export class TouchControls {
 
   // Keyboard fallback states
   private readonly keys = new Set<string>();
+
+  // Xbox standard gamepad state
+  private inputMode: InputMode = 'auto';
+  private activeDevice: 'touch' | 'gamepad' = 'touch';
+  private prevButtons: boolean[] = [];
+  private pausePressed = false;
+  private onDeviceChange: ((device: 'touch' | 'gamepad') => void) | null = null;
 
   // Dynamic UI refs
   private readonly mslBtn: HTMLButtonElement;
@@ -142,7 +149,88 @@ export class TouchControls {
     // Keyboard fallback
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
+
+    // Auto-switch listeners for Xbox gamepad & touch
+    window.addEventListener('gamepadconnected', this.onGamepadConnected);
+    window.addEventListener('gamepaddisconnected', this.onGamepadDisconnected);
+    window.addEventListener('pointerdown', this.onAnyPointerDown, { passive: true });
   }
+
+  public setDeviceChangeListener(cb: (device: 'touch' | 'gamepad') => void): void {
+    this.onDeviceChange = cb;
+  }
+
+  public setInputMode(mode: InputMode): void {
+    this.inputMode = mode;
+    if (mode === 'touch') {
+      this.setActiveDevice('touch', false);
+    } else if (mode === 'gamepad') {
+      this.setActiveDevice('gamepad', false);
+    } else {
+      this.setActiveDevice(this.findGamepad() ? 'gamepad' : 'touch', false);
+    }
+  }
+
+  public getActiveDevice(): 'touch' | 'gamepad' {
+    return this.activeDevice;
+  }
+
+  public isGamepadConnected(): boolean {
+    return this.findGamepad() !== null;
+  }
+
+  public consumePausePressed(): boolean {
+    const gp = this.findGamepad();
+    if (gp && this.inputMode !== 'touch') {
+      const pressed = Boolean(gp.buttons[9]?.pressed);
+      const wasPressed = Boolean(this.prevButtons[9]);
+      if (pressed && !wasPressed) {
+        this.pausePressed = true;
+      }
+      // Keep pause edge synced even while paused
+      this.prevButtons[9] = pressed;
+    }
+    const out = this.pausePressed;
+    this.pausePressed = false;
+    return out;
+  }
+
+  private setActiveDevice(device: 'touch' | 'gamepad', notify: boolean): void {
+    const changed = this.activeDevice !== device;
+    this.activeDevice = device;
+    this.element.classList.toggle('gamepad-active', device === 'gamepad');
+    if (changed && notify) {
+      this.onDeviceChange?.(device);
+    }
+  }
+
+  private findGamepad(): Gamepad | null {
+    if (typeof navigator.getGamepads !== 'function') return null;
+    const pads = navigator.getGamepads();
+    for (let i = 0; i < pads.length; i += 1) {
+      const gp = pads[i];
+      if (gp && gp.connected) return gp;
+    }
+    return null;
+  }
+
+  private readonly onGamepadConnected = (): void => {
+    if (this.inputMode === 'auto') {
+      this.setActiveDevice('gamepad', true);
+    }
+  };
+
+  private readonly onGamepadDisconnected = (): void => {
+    if (this.inputMode === 'auto' && !this.findGamepad()) {
+      this.setActiveDevice('touch', true);
+    }
+  };
+
+  private readonly onAnyPointerDown = (e: PointerEvent): void => {
+    if (this.inputMode === 'auto' && e.pointerType === 'touch' && this.activeDevice !== 'touch') {
+      this.setActiveDevice('touch', true);
+    }
+  };
 
   public setVisible(visible: boolean): void {
     this.element.classList.toggle('hidden', !visible);
@@ -177,12 +265,75 @@ export class TouchControls {
     if (this.touchThrUp || this.keys.has('KeyE')) thr += 1;
     if (this.touchThrDown || this.keys.has('KeyQ')) thr -= 1;
 
-    this.input.yaw = Math.max(-1, Math.min(1, this.stickYaw + keyYaw));
-    this.input.pitch = Math.max(-1, Math.min(1, this.stickPitch + keyPitch));
-    this.input.throttleDelta = thr;
-    this.input.fire = this.touchFire || this.keys.has('Space');
-    this.input.boost = this.touchBoost || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    this.input.drift = this.touchDrift || this.keys.has('KeyX');
+    let gpYaw = 0;
+    let gpPitch = 0;
+    let gpThr = 0;
+    let gpFire = false;
+    let gpBoost = false;
+    let gpDrift = false;
+
+    const gp = this.inputMode !== 'touch' ? this.findGamepad() : null;
+    if (gp) {
+      const dead = 0.14;
+      const axX = gp.axes[0] ?? 0;
+      const axY = gp.axes[1] ?? 0;
+      const rsY = gp.axes[3] ?? 0;
+
+      if (Math.abs(axX) > dead) {
+        gpYaw = (Math.abs(axX) - dead) / (1 - dead) * Math.sign(axX);
+      }
+      if (Math.abs(axY) > dead) {
+        gpPitch = (Math.abs(axY) - dead) / (1 - dead) * Math.sign(axY);
+      }
+      if (Math.abs(rsY) > dead) {
+        gpThr = -rsY;
+      }
+
+      const btn = (idx: number): boolean => Boolean(gp.buttons[idx]?.pressed);
+      const val = (idx: number): number => gp.buttons[idx]?.value ?? 0;
+      const tapped = (idx: number): boolean => btn(idx) && !this.prevButtons[idx];
+
+      gpFire = val(7) > 0.25 || btn(7); // RT: Fire
+      gpBoost = val(6) > 0.25 || btn(6); // LT: Boost
+      gpDrift = btn(4); // LB: Drift / High-G
+      if (btn(1)) gpThr -= 1; // B: Airbrake (throttle down)
+
+      if (tapped(5)) this.input.missilePressed = true; // RB: Missile
+      if (tapped(0)) this.input.rollPressed = true; // A: 4-way Roll / Loop
+      if (tapped(2)) this.input.empPressed = true; // X: EMP
+      if (tapped(3)) this.input.viewTogglePressed = true; // Y: 1P/3P
+      if (tapped(9)) this.pausePressed = true; // Menu: Pause
+
+      // D-Pad Power Allocation (Up: BAL, Right: WPN, Down: SHD, Left: ENG)
+      if (tapped(12)) this.input.energySelect = 'BAL';
+      if (tapped(15)) this.input.energySelect = 'WPN';
+      if (tapped(13)) this.input.energySelect = 'SHD';
+      if (tapped(14)) this.input.energySelect = 'ENG';
+
+      const anyActivity =
+        Math.abs(gpYaw) > 0 ||
+        Math.abs(gpPitch) > 0 ||
+        Math.abs(gpThr) > 0 ||
+        gpFire ||
+        gpBoost ||
+        gpDrift ||
+        gp.buttons.some((b) => b.pressed);
+      if (this.inputMode === 'auto' && anyActivity && this.activeDevice !== 'gamepad') {
+        this.setActiveDevice('gamepad', true);
+      }
+
+      this.prevButtons = gp.buttons.map((b) => b.pressed);
+    } else if (this.prevButtons.length > 0) {
+      this.prevButtons = [];
+    }
+
+    this.input.yaw = Math.max(-1, Math.min(1, this.stickYaw + keyYaw + gpYaw));
+    this.input.pitch = Math.max(-1, Math.min(1, this.stickPitch + keyPitch + gpPitch));
+    this.input.throttleDelta = Math.max(-1, Math.min(1, thr + gpThr));
+    this.input.fire = this.touchFire || this.keys.has('Space') || gpFire;
+    this.input.boost =
+      this.touchBoost || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || gpBoost;
+    this.input.drift = this.touchDrift || this.keys.has('KeyX') || gpDrift;
 
     const snapshot: ControlInput = { ...this.input };
 

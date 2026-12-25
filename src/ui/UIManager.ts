@@ -77,8 +77,12 @@ export class UIManager {
     this.settings = { ...settings };
     this.actions = actions;
 
-    // Touch controls layer (active during IN_GAME_HUD)
+    // Touch / Xbox Gamepad controls layer (active during IN_GAME_HUD)
     this.touchControls = new TouchControls();
+    this.touchControls.setInputMode(this.settings.inputMode);
+    this.touchControls.setDeviceChangeListener((device) => {
+      this.showToast(device === 'gamepad' ? 'XBOX GAMEPAD ACTIVE' : 'TOUCH CONTROLS ACTIVE');
+    });
     this.root.appendChild(this.touchControls.element);
 
     // Compact top-right combat wave/kill counter
@@ -342,6 +346,15 @@ export class UIManager {
       <div class="panel modal-panel">
         <h2 class="panel-title">FLIGHT CONTROLS</h2>
         <div class="controls-grid">
+          <div class="ctrl-head">XBOX GAMEPAD (AUTO / SETTINGS)</div>
+          <div>LEFT STICK</div><div>STEER YAW / PITCH</div>
+          <div>RIGHT STICK Y</div><div>THROTTLE + / -</div>
+          <div>RT / RB</div><div>FIRE / MISSILE</div>
+          <div>LT / LB</div><div>BOOST / DRIFT</div>
+          <div>A / B</div><div>ROLL-LOOP / BRAKE</div>
+          <div>X / Y</div><div>EMP / 1P-3P VIEW</div>
+          <div>D-PAD ↑→↓←</div><div>BAL / WPN / SHD / ENG</div>
+          <div>MENU</div><div>PAUSE / RESUME</div>
           <div class="ctrl-head">TOUCH (PRIMARY)</div>
           <div>LEFT STICK</div><div>STEER YAW / PITCH</div>
           <div>THR+ / THR-</div><div>THROTTLE</div>
@@ -384,6 +397,7 @@ export class UIManager {
 
   public updateSettings(settings: GameSettings): void {
     this.settings = { ...settings };
+    this.touchControls.setInputMode(this.settings.inputMode);
     this.syncUtilityIcons();
     this.renderSettingsModal();
   }
@@ -668,6 +682,12 @@ export class UIManager {
             </button>
           </div>
           <div class="setting-row">
+            <span>INPUT MODE</span>
+            <button type="button" class="toggle-btn on" data-toggle="inputMode">
+              ${s.inputMode.toUpperCase()}
+            </button>
+          </div>
+          <div class="setting-row">
             <span>AUTO 3P ON ROLL</span>
             <button type="button" class="toggle-btn ${s.autoChaseOnRoll ? 'on' : ''}" data-toggle="autoChaseOnRoll">
               ${s.autoChaseOnRoll ? 'ON' : 'OFF'}
@@ -728,6 +748,14 @@ export class UIManager {
         if (key === 'dust') this.settings.dust = !this.settings.dust;
         if (key === 'fog') this.settings.fog = !this.settings.fog;
         if (key === 'invertY') this.settings.invertY = !this.settings.invertY;
+        if (key === 'inputMode') {
+          this.settings.inputMode =
+            this.settings.inputMode === 'auto'
+              ? 'gamepad'
+              : this.settings.inputMode === 'gamepad'
+                ? 'touch'
+                : 'auto';
+        }
         if (key === 'autoChaseOnRoll') {
           this.settings.autoChaseOnRoll = !this.settings.autoChaseOnRoll;
         }

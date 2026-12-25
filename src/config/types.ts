@@ -13,6 +13,8 @@ export type EnergyPreset = 'BAL' | 'WPN' | 'SHD' | 'ENG';
 
 export type ResolutionTier = 'native' | '1080p' | '720p';
 
+export type InputMode = 'auto' | 'touch' | 'gamepad';
+
 export type UpgradeId =
   | 'rapid_blaster'
   | 'overcharged_shield'
@@ -75,6 +77,7 @@ export interface GameSettings {
   sensitivity: number; // 0.4..2.0
   invertY: boolean;
   autoChaseOnRoll: boolean;
+  inputMode: InputMode;
 }
 
 export interface EnergyWeights {

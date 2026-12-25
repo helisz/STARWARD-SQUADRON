@@ -1061,6 +1061,10 @@ body,
   z-index: 9;
 }
 
+.touch-controls.gamepad-active {
+  display: none !important;
+}
+
 .stick-zone {
   position: fixed;
   left: 0;
