@@ -14,11 +14,13 @@ import {
   type UpgradeId,
 } from '../config/types';
 import {
+  MAX_DEBRIS,
   MAX_EXPLOSIONS,
   MAX_LASERS,
   MAX_MISSILES,
   MAX_SHOCKWAVES,
   MAX_SMOKE,
+  TRAIL_POINTS,
   type SpaceScene,
 } from '../render/SpaceScene';
 import type { AudioEngine } from '../audio/AudioEngine';
@@ -95,6 +97,17 @@ interface BossPart {
   fireCooldown: number;
   hitFlash: number;
   alive: boolean;
+}
+
+interface DebrisShard {
+  active: boolean;
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  rot: THREE.Euler;
+  rotVel: THREE.Vector3;
+  age: number;
+  maxAge: number;
+  scale: number;
 }
 
 const MAX_WAVES = 5;
@@ -210,6 +223,15 @@ export class Simulation {
   private readonly smokePool: SmokeParticle[] = [];
   private readonly explosions: ExplosionParticle[] = [];
   private readonly shockwaves: ShockwaveRing[] = [];
+  private readonly debrisPool: DebrisShard[] = [];
+  private readonly trailLeftPts: THREE.Vector3[] = [];
+  private readonly trailRightPts: THREE.Vector3[] = [];
+  private readonly trailCenterPts: THREE.Vector3[] = [];
+  private trailSampleTimer = 0;
+  private readonly trailTipL = new THREE.Vector3();
+  private readonly trailTipR = new THREE.Vector3();
+  private readonly trailTipC = new THREE.Vector3();
+  private readonly trailSideVec = new THREE.Vector3();
 
   // Reusable math scratch
   private readonly tmpVecA = new THREE.Vector3();
@@ -313,6 +335,23 @@ export class Simulation {
         maxScale: 12,
         color: new THREE.Color(0xffffff),
       });
+    }
+    for (let i = 0; i < MAX_DEBRIS; i += 1) {
+      this.debrisPool.push({
+        active: false,
+        pos: new THREE.Vector3(),
+        vel: new THREE.Vector3(),
+        rot: new THREE.Euler(),
+        rotVel: new THREE.Vector3(),
+        age: 0,
+        maxAge: 1.4,
+        scale: 1,
+      });
+    }
+    for (let i = 0; i < TRAIL_POINTS; i += 1) {
+      this.trailLeftPts.push(new THREE.Vector3(0, 8, 95));
+      this.trailRightPts.push(new THREE.Vector3(0, 8, 95));
+      this.trailCenterPts.push(new THREE.Vector3(0, 8, 95));
     }
 
     this.hudSnapshot = {
@@ -482,6 +521,8 @@ export class Simulation {
     for (const s of this.smokePool) s.active = false;
     for (const e of this.explosions) e.active = false;
     for (const r of this.shockwaves) r.active = false;
+    for (const d of this.debrisPool) d.active = false;
+    this.resetTrailsToPlayer();
     this.enemies.length = 0;
     this.space.clearEnemyMeshes();
 
@@ -673,6 +714,8 @@ export class Simulation {
     for (const s of this.smokePool) s.active = false;
     for (const e of this.explosions) e.active = false;
     for (const r of this.shockwaves) r.active = false;
+    for (const d of this.debrisPool) d.active = false;
+    this.resetTrailsToPlayer();
     this.enemies.length = 0;
     this.space.clearEnemyMeshes();
 
@@ -1042,6 +1085,8 @@ export class Simulation {
     this.updateSmoke(dt);
     this.updateExplosions(dt);
     this.updateShockwaves(dt);
+    this.updateDebris(dt);
+    this.updateTrails(dt);
 
     // FX timers
     this.hitMarkerTimer = Math.max(0, this.hitMarkerTimer - dt);
@@ -1747,6 +1792,140 @@ export class Simulation {
     }
   }
 
+  private updateDebris(dt: number): void {
+    for (const d of this.debrisPool) {
+      if (!d.active) continue;
+      d.age += dt;
+      if (d.age >= d.maxAge) {
+        d.active = false;
+        continue;
+      }
+      d.pos.addScaledVector(d.vel, dt);
+      d.vel.multiplyScalar(Math.pow(0.82, dt));
+      d.rot.x += d.rotVel.x * dt;
+      d.rot.y += d.rotVel.y * dt;
+      d.rot.z += d.rotVel.z * dt;
+    }
+  }
+
+  private spawnDebris(origin: THREE.Vector3, count: number, baseScale: number): void {
+    let spawned = 0;
+    for (const d of this.debrisPool) {
+      if (d.active) continue;
+      d.active = true;
+      d.pos.copy(origin);
+      const speed = 18 + Math.random() * 44;
+      d.vel
+        .set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
+        .normalize()
+        .multiplyScalar(speed);
+      d.rot.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+      d.rotVel.set(
+        (Math.random() - 0.5) * 14,
+        (Math.random() - 0.5) * 14,
+        (Math.random() - 0.5) * 14,
+      );
+      d.age = 0;
+      d.maxAge = 0.85 + Math.random() * 0.8;
+      d.scale = baseScale * (0.55 + Math.random() * 0.9);
+      spawned += 1;
+      if (spawned >= count) break;
+    }
+  }
+
+  private resetTrailsToPlayer(): void {
+    for (let i = 0; i < TRAIL_POINTS; i += 1) {
+      this.trailLeftPts[i].copy(this.playerPos);
+      this.trailRightPts[i].copy(this.playerPos);
+      this.trailCenterPts[i].copy(this.playerPos);
+    }
+    this.updateTrailRibbonMesh(this.space.trailLeft, this.trailLeftPts, 0.01);
+    this.updateTrailRibbonMesh(this.space.trailRight, this.trailRightPts, 0.01);
+    this.updateTrailRibbonMesh(this.space.trailCenter, this.trailCenterPts, 0.01);
+  }
+
+  private updateTrails(dt: number): void {
+    const showTrails = this.viewBlend > 0.35;
+    this.space.trailLeft.visible = showTrails;
+    this.space.trailRight.visible = showTrails;
+    this.space.trailCenter.visible = showTrails;
+
+    // Sample world wingtip and nozzle positions anchored to the rolled hullGroup
+    const hull = this.space.playerRig.hullGroup;
+    hull.updateWorldMatrix(true, false);
+    this.trailTipL.set(-3.45, 0, 1.35).applyMatrix4(hull.matrixWorld);
+    this.trailTipR.set(3.45, 0, 1.35).applyMatrix4(hull.matrixWorld);
+    this.trailTipC.set(0, 0, 3.25).applyMatrix4(hull.matrixWorld);
+
+    this.trailSampleTimer += dt;
+    if (this.trailSampleTimer >= 0.018) {
+      this.trailSampleTimer = 0;
+      for (let i = TRAIL_POINTS - 1; i > 0; i -= 1) {
+        this.trailLeftPts[i].copy(this.trailLeftPts[i - 1]);
+        this.trailRightPts[i].copy(this.trailRightPts[i - 1]);
+        this.trailCenterPts[i].copy(this.trailCenterPts[i - 1]);
+      }
+    }
+    // Always keep head glued to wingtips/engine for zero-lag curves during loops & barrel rolls
+    this.trailLeftPts[0].copy(this.trailTipL);
+    this.trailRightPts[0].copy(this.trailTipR);
+    this.trailCenterPts[0].copy(this.trailTipC);
+
+    if (!showTrails) return;
+
+    const wingWidth = this.rollTimer > 0 || this.boostActive ? 0.24 : 0.14;
+    const centerWidth = this.boostActive ? 0.56 : 0.26;
+    this.updateTrailRibbonMesh(this.space.trailLeft, this.trailLeftPts, wingWidth);
+    this.updateTrailRibbonMesh(this.space.trailRight, this.trailRightPts, wingWidth);
+    this.updateTrailRibbonMesh(this.space.trailCenter, this.trailCenterPts, centerWidth);
+  }
+
+  private updateTrailRibbonMesh(mesh: THREE.Mesh, pts: THREE.Vector3[], baseWidth: number): void {
+    const posAttr = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const colAttr = mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
+    const posArr = posAttr.array as Float32Array;
+    const colArr = colAttr.array as Float32Array;
+
+    for (let i = 0; i < TRAIL_POINTS; i += 1) {
+      const p = pts[i];
+      const pPrev = pts[Math.max(0, i - 1)];
+      const pNext = pts[Math.min(TRAIL_POINTS - 1, i + 1)];
+      this.tmpVecA.subVectors(pPrev, pNext);
+      if (this.tmpVecA.lengthSq() < 0.0001) {
+        this.tmpVecA.set(0, 0, -1);
+      } else {
+        this.tmpVecA.normalize();
+      }
+      this.tmpVecB.subVectors(this.camera.position, p).normalize();
+      this.trailSideVec.crossVectors(this.tmpVecA, this.tmpVecB);
+      if (this.trailSideVec.lengthSq() < 0.0001) {
+        this.trailSideVec.set(1, 0, 0);
+      } else {
+        this.trailSideVec.normalize();
+      }
+
+      const life = 1 - i / (TRAIL_POINTS - 1);
+      const halfW = baseWidth * life;
+      const vi = i * 6;
+      posArr[vi] = p.x + this.trailSideVec.x * halfW;
+      posArr[vi + 1] = p.y + this.trailSideVec.y * halfW;
+      posArr[vi + 2] = p.z + this.trailSideVec.z * halfW;
+      posArr[vi + 3] = p.x - this.trailSideVec.x * halfW;
+      posArr[vi + 4] = p.y - this.trailSideVec.y * halfW;
+      posArr[vi + 5] = p.z - this.trailSideVec.z * halfW;
+
+      const fade = life * life;
+      colArr[vi] = fade;
+      colArr[vi + 1] = fade;
+      colArr[vi + 2] = fade;
+      colArr[vi + 3] = fade;
+      colArr[vi + 4] = fade;
+      colArr[vi + 5] = fade;
+    }
+    posAttr.needsUpdate = true;
+    colAttr.needsUpdate = true;
+  }
+
   private handleEnemyDestroyed(enemy: EnemyShip, index: number): void {
     this.space.removeEnemyMesh(enemy.id);
     this.enemies.splice(index, 1);
@@ -1760,6 +1939,11 @@ export class Simulation {
       enemy.pos,
       enemy.kind === 'gunboat' ? 2.4 : enemy.kind === 'elite' ? 1.9 : 1.35,
       enemy.kind === 'fighter' ? 20 : 32,
+    );
+    this.spawnDebris(
+      enemy.pos,
+      enemy.kind === 'fighter' ? 8 : enemy.kind === 'elite' ? 12 : 16,
+      enemy.kind === 'gunboat' ? 1.45 : 1.0,
     );
     this.spawnShockwave(enemy.pos, enemy.kind === 'fighter' ? 12 : 22, this.colorRingOrange, 0.38);
     this.space.fxLightA.position.copy(enemy.pos);
@@ -2094,6 +2278,21 @@ export class Simulation {
     if (this.space.shockwaveMesh.instanceColor) {
       this.space.shockwaveMesh.instanceColor.needsUpdate = true;
     }
+
+    // Tumbling metallic debris shards
+    let debIdx = 0;
+    for (const d of this.debrisPool) {
+      if (!d.active) continue;
+      const t = d.age / d.maxAge;
+      const sc = d.scale * (1 - t * 0.65);
+      this.tmpScale.set(sc, sc, sc);
+      this.tmpQuatA.setFromEuler(d.rot);
+      this.tmpMatrix.compose(d.pos, this.tmpQuatA, this.tmpScale);
+      this.space.debrisMesh.setMatrixAt(debIdx, this.tmpMatrix);
+      debIdx += 1;
+    }
+    this.space.debrisMesh.count = debIdx;
+    this.space.debrisMesh.instanceMatrix.needsUpdate = true;
   }
 
   private updateHudSnapshot(): void {

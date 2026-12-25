@@ -42,12 +42,44 @@ function makeToonGradient(): THREE.DataTexture {
   return tex;
 }
 
+function makeDataCanvasTexture(
+  width: number,
+  height: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  repeat = false,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  draw(ctx, width, height);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.NoColorSpace;
+  if (repeat) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+  }
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export interface TexturePack {
   playerHull: THREE.CanvasTexture;
+  playerBump: THREE.CanvasTexture;
+  playerRoughness: THREE.CanvasTexture;
   enemyHull: THREE.CanvasTexture;
+  enemyBump: THREE.CanvasTexture;
   capitalHull: THREE.CanvasTexture;
+  capitalBump: THREE.CanvasTexture;
   asteroid: THREE.CanvasTexture;
+  asteroidBump: THREE.CanvasTexture;
   cockpitMetal: THREE.CanvasTexture;
+  cockpitBump: THREE.CanvasTexture;
   nebulaSky: THREE.CanvasTexture;
   planetBands: THREE.CanvasTexture;
   spiralGalaxy: THREE.CanvasTexture;
@@ -447,12 +479,131 @@ export function createTexturePack(): TexturePack {
     );
   });
 
+  // --- Ace Combat Procedural PBR Bump & Roughness Maps ---
+  const playerBump = makeDataCanvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, w, h);
+    // Subtle raised panel blocks
+    ctx.fillStyle = '#929292';
+    ctx.fillRect(0, 0, 64, 32);
+    ctx.fillRect(64, 64, 64, 32);
+    // Recessed panel seams
+    ctx.fillStyle = '#282828';
+    for (let y = 0; y < h; y += 16) ctx.fillRect(0, y, w, 1);
+    for (let x = 0; x < w; x += 16) ctx.fillRect(x, 0, 1, h);
+    // Fine rivets
+    ctx.fillStyle = '#c8c8c8';
+    for (let y = 3; y < h; y += 16) {
+      for (let x = 3; x < w; x += 16) {
+        ctx.fillRect(x, y, 1, 1);
+        ctx.fillRect(x + 10, y, 1, 1);
+        ctx.fillRect(x, y + 10, 1, 1);
+        ctx.fillRect(x + 10, y + 10, 1, 1);
+      }
+    }
+    // Deep cooling louvers
+    ctx.fillStyle = '#181818';
+    for (let y = 14; y < 21; y += 2) ctx.fillRect(14, y, 14, 1);
+    for (let y = 86; y < 96; y += 2) ctx.fillRect(86, y, 20, 1);
+  });
+
+  const playerRoughness = makeDataCanvasTexture(128, 128, (ctx, w, h) => {
+    // Base satin tactical composite/metal (~0.42 roughness)
+    ctx.fillStyle = '#6c6c6c';
+    ctx.fillRect(0, 0, w, h);
+    // Glossy painted livery stripe
+    ctx.fillStyle = '#424242';
+    ctx.fillRect(0, 48, w, 14);
+    // Matte weathered exhaust & maintenance vents
+    ctx.fillStyle = '#b4b4b4';
+    ctx.fillRect(12, 12, 18, 10);
+    ctx.fillRect(84, 84, 24, 14);
+    // Panel seam dirt traps
+    ctx.fillStyle = '#c8c8c8';
+    for (let y = 0; y < h; y += 16) ctx.fillRect(0, y, w, 1);
+    for (let x = 0; x < w; x += 16) ctx.fillRect(x, 0, 1, h);
+    // Subtle high-speed airflow streaks
+    ctx.fillStyle = '#565656';
+    for (let i = 0; i < 40; i += 1) {
+      ctx.fillRect((i * 19) % w, (i * 29) % h, 2, 14);
+    }
+  });
+
+  const enemyBump = makeDataCanvasTexture(64, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#9c9c9c';
+    ctx.fillRect(4, 4, 24, 12);
+    ctx.fillRect(36, 20, 20, 16);
+    ctx.fillStyle = '#222222';
+    for (let y = 0; y < h; y += 8) ctx.fillRect(0, y, w, 1);
+    for (let x = 0; x < w; x += 16) ctx.fillRect(x, 0, 1, h);
+  });
+
+  const capitalBump = makeDataCanvasTexture(
+    128,
+    128,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#787878';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#a8a8a8';
+      ctx.fillRect(2, 2, 24, 10);
+      ctx.fillRect(36, 18, 34, 12);
+      ctx.fillRect(82, 66, 36, 20);
+      ctx.fillRect(10, 86, 30, 18);
+      ctx.fillStyle = '#555555';
+      ctx.fillRect(68, 10, 28, 22);
+      ctx.fillRect(18, 42, 44, 18);
+      ctx.fillStyle = '#1e1e1e';
+      for (let i = 0; i < w; i += 8) {
+        ctx.fillRect(0, i, w, 1);
+        ctx.fillRect(i, 0, 1, h);
+      }
+    },
+    true,
+  );
+
+  const asteroidBump = makeDataCanvasTexture(64, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#7f7f7f';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 180; i += 1) {
+      const px = (i * 17 + 5) % w;
+      const py = (i * 23 + 11) % h;
+      ctx.fillStyle = i % 2 === 0 ? '#a8a8a8' : '#4a4a4a';
+      ctx.fillRect(px, py, 3, 3);
+    }
+    ctx.fillStyle = '#202020';
+    ctx.fillRect(12, 16, 10, 8);
+    ctx.fillRect(38, 34, 12, 10);
+  });
+
+  const cockpitBump = makeDataCanvasTexture(64, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#b4b4b4';
+    ctx.fillRect(0, 0, w, 4);
+    ctx.fillRect(0, 32, w, 4);
+    ctx.fillStyle = '#262626';
+    ctx.fillRect(0, 28, w, 4);
+    ctx.fillStyle = '#dcdcdc';
+    for (let x = 6; x < w; x += 12) {
+      ctx.fillRect(x, 8, 2, 2);
+      ctx.fillRect(x, 40, 2, 2);
+    }
+  });
+
   return {
     playerHull,
+    playerBump,
+    playerRoughness,
     enemyHull,
+    enemyBump,
     capitalHull,
+    capitalBump,
     asteroid,
+    asteroidBump,
     cockpitMetal,
+    cockpitBump,
     nebulaSky,
     planetBands,
     spiralGalaxy,

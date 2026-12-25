@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ResolutionTier } from '../config/types';
 
-const POST_VERT = /* glsl */ `
+const FULLSCREEN_VERT = /* glsl */ `
   varying vec2 vUv;
   void main() {
     vUv = uv;
@@ -9,13 +9,53 @@ const POST_VERT = /* glsl */ `
   }
 `;
 
+// Extract bright highlights (lasers, engine flames, sun, explosions, beacons) for restrained bloom
+const BLOOM_EXTRACT_FRAG = /* glsl */ `
+  uniform sampler2D tDiffuse;
+  uniform float uThreshold;
+  varying vec2 vUv;
+
+  void main() {
+    vec3 c = texture2D(tDiffuse, vUv).rgb;
+    float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float soft = clamp((lum - uThreshold + 0.16) / 0.32, 0.0, 1.0);
+    float contrib = max(lum - uThreshold, 0.0) + soft * soft * 0.14;
+    vec3 bloom = c * (contrib / max(lum, 0.0001));
+    gl_FragColor = vec4(clamp(bloom, 0.0, 3.0), 1.0);
+  }
+`;
+
+// Separable 9-tap Gaussian blur
+const BLUR_FRAG = /* glsl */ `
+  uniform sampler2D tInput;
+  uniform vec2 uDirection;
+  varying vec2 vUv;
+
+  void main() {
+    vec3 sum = texture2D(tInput, vUv).rgb * 0.227027;
+    sum += texture2D(tInput, vUv + uDirection * 1.384615).rgb * 0.316216;
+    sum += texture2D(tInput, vUv - uDirection * 1.384615).rgb * 0.316216;
+    sum += texture2D(tInput, vUv + uDirection * 3.230769).rgb * 0.070270;
+    sum += texture2D(tInput, vUv - uDirection * 3.230769).rgb * 0.070270;
+    gl_FragColor = vec4(sum, 1.0);
+  }
+`;
+
+// Ace Combat-inspired composite pass: ACES filmic tone map, selective bloom,
+// anamorphic sun lens flare, subtle boost aberration & vignette, gentle ordered dither.
 const POST_FRAG = /* glsl */ `
   uniform sampler2D tDiffuse;
+  uniform sampler2D tBloom;
   uniform vec2 uResolution;
   uniform float uDither;
   uniform float uColorLevels;
   uniform float uInvertFlash;
   uniform float uBrightness;
+  uniform float uBloomStrength;
+  uniform vec2 uSunPos;
+  uniform float uSunVisible;
+  uniform float uBoostFx;
+  uniform float uDangerFx;
   varying vec2 vUv;
 
   float bayer4x4(vec2 pos) {
@@ -40,18 +80,80 @@ const POST_FRAG = /* glsl */ `
     return 5.0 / 16.0;
   }
 
-  void main() {
-    vec4 col = texture2D(tDiffuse, vUv);
-    vec3 c = col.rgb * uBrightness;
-    // Preserve deep cosmic blacks while keeping lit hulls & nebulae punchy
-    c = max(c - vec3(0.012), vec3(0.0));
-    c = pow(c, vec3(0.94));
+  vec3 acesFilm(vec3 x) {
+    const float a = 2.51;
+    const float b = 0.03;
+    const float c = 2.43;
+    const float d = 0.59;
+    const float e = 0.14;
+    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+  }
 
-    if (uDither > 0.5) {
-      float b = bayer4x4(floor(vUv * uResolution)) - 0.5;
-      c += b * (0.75 / uColorLevels);
+  void main() {
+    vec2 centered = vUv - vec2(0.5);
+    float edgeDist = length(centered);
+
+    // Subtle edge chromatic aberration during high-G boost or incoming critical missile
+    float caAmount = (uBoostFx * 0.0022 + uDangerFx * 0.0028) * edgeDist;
+    vec2 caOffset = centered * caAmount;
+    vec3 sceneCol;
+    if (caAmount > 0.00015) {
+      sceneCol.r = texture2D(tDiffuse, vUv + caOffset).r;
+      sceneCol.g = texture2D(tDiffuse, vUv).g;
+      sceneCol.b = texture2D(tDiffuse, vUv - caOffset).b;
+    } else {
+      sceneCol = texture2D(tDiffuse, vUv).rgb;
     }
 
+    vec3 bloomCol = texture2D(tBloom, vUv).rgb;
+    vec3 c = (sceneCol + bloomCol * uBloomStrength) * uBrightness;
+
+    // Cinematic anamorphic sun lens flare & ghost discs
+    if (uSunVisible > 0.01) {
+      float aspect = uResolution.x / max(1.0, uResolution.y);
+      vec2 sunDelta = (vUv - uSunPos) * vec2(aspect, 1.0);
+      float sunDist = length(sunDelta);
+
+      // Soft warm solar corona glow
+      float corona = exp(-sunDist * 4.5) * 0.34;
+      // Sleek horizontal anamorphic lens streak (Ace Combat signature look)
+      float streakY = exp(-abs(vUv.y - uSunPos.y) * 58.0);
+      float streakX = exp(-abs(vUv.x - uSunPos.x) * 2.1);
+      float streak = streakY * streakX * 0.42;
+
+      // Subtle cool/amber lens ghost orbs opposite sun through screen center
+      vec2 ghostDir = vec2(0.5) - uSunPos;
+      float g1 = exp(-length((vUv - (uSunPos + ghostDir * 0.65)) * vec2(aspect, 1.0)) * 18.0) * 0.14;
+      float g2 = exp(-length((vUv - (uSunPos + ghostDir * 1.25)) * vec2(aspect, 1.0)) * 28.0) * 0.11;
+      float g3 = exp(-length((vUv - (uSunPos + ghostDir * 1.75)) * vec2(aspect, 1.0)) * 12.0) * 0.08;
+
+      c += vec3(1.0, 0.86, 0.62) * (corona * uSunVisible);
+      c += vec3(0.68, 0.86, 1.0) * (streak * uSunVisible);
+      c += vec3(0.45, 0.82, 1.0) * (g1 * uSunVisible);
+      c += vec3(1.0, 0.72, 0.42) * (g2 * uSunVisible);
+      c += vec3(0.65, 0.75, 1.0) * (g3 * uSunVisible);
+    }
+
+    // ACES filmic tone mapping for crisp metallic highlights & deep cosmic blacks
+    c = acesFilm(max(c - vec3(0.006), vec3(0.0)));
+
+    // Slight cool-shadow / warm-highlight military-cinematic color grade
+    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c = mix(c * vec3(0.95, 0.99, 1.05), c * vec3(1.03, 1.01, 0.97), smoothstep(0.25, 0.85, luma));
+
+    // Restrained cinematic vignette + subtle red warning edge pulse
+    float vig = smoothstep(0.96, 0.38, edgeDist);
+    c *= mix(0.84, 1.0, vig);
+    if (uDangerFx > 0.01) {
+      float edgeMask = smoothstep(0.35, 0.82, edgeDist);
+      c += vec3(0.38, 0.03, 0.05) * edgeMask * uDangerFx;
+    }
+
+    // Optional subtle ordered dither & quantization
+    if (uDither > 0.5) {
+      float b = bayer4x4(floor(vUv * uResolution)) - 0.5;
+      c += b * (0.55 / uColorLevels);
+    }
     c = clamp(c, 0.0, 1.0);
     c = floor(c * uColorLevels + 0.5) / uColorLevels;
 
@@ -66,9 +168,15 @@ const POST_FRAG = /* glsl */ `
 export class PixelPipeline {
   public readonly renderer: THREE.WebGLRenderer;
   private target: THREE.WebGLRenderTarget;
+  private bloomA: THREE.WebGLRenderTarget;
+  private bloomB: THREE.WebGLRenderTarget;
+  private readonly quadGeo: THREE.PlaneGeometry;
   private readonly postScene: THREE.Scene;
   private readonly postCamera: THREE.OrthographicCamera;
+  private readonly extractMat: THREE.ShaderMaterial;
+  private readonly blurMat: THREE.ShaderMaterial;
   private readonly postMaterial: THREE.ShaderMaterial;
+  private readonly quadMesh: THREE.Mesh;
   private tier: ResolutionTier = '1080p';
   private renderWidth = 1920;
   private renderHeight = 1080;
@@ -85,27 +193,61 @@ export class PixelPipeline {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
 
-    this.target = this.createTarget(this.renderWidth, this.renderHeight);
+    this.target = this.createSceneTarget(this.renderWidth, this.renderHeight);
+    const bw = Math.max(120, Math.floor(this.renderWidth / 4));
+    const bh = Math.max(68, Math.floor(this.renderHeight / 4));
+    this.bloomA = this.createBloomTarget(bw, bh);
+    this.bloomB = this.createBloomTarget(bw, bh);
 
+    this.quadGeo = new THREE.PlaneGeometry(2, 2);
     this.postScene = new THREE.Scene();
     this.postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+    this.extractMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDiffuse: { value: this.target.texture },
+        uThreshold: { value: 0.72 },
+      },
+      vertexShader: FULLSCREEN_VERT,
+      fragmentShader: BLOOM_EXTRACT_FRAG,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.blurMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tInput: { value: this.bloomA.texture },
+        uDirection: { value: new THREE.Vector2(1 / bw, 0) },
+      },
+      vertexShader: FULLSCREEN_VERT,
+      fragmentShader: BLUR_FRAG,
+      depthTest: false,
+      depthWrite: false,
+    });
+
     this.postMaterial = new THREE.ShaderMaterial({
       uniforms: {
         tDiffuse: { value: this.target.texture },
+        tBloom: { value: this.bloomA.texture },
         uResolution: { value: new THREE.Vector2(this.renderWidth, this.renderHeight) },
         uDither: { value: dither ? 1.0 : 0.0 },
-        uColorLevels: { value: 40.0 },
+        uColorLevels: { value: 64.0 },
         uInvertFlash: { value: 0.0 },
         uBrightness: { value: brightness },
+        uBloomStrength: { value: 0.78 },
+        uSunPos: { value: new THREE.Vector2(0.8, 0.8) },
+        uSunVisible: { value: 0.0 },
+        uBoostFx: { value: 0.0 },
+        uDangerFx: { value: 0.0 },
       },
-      vertexShader: POST_VERT,
+      vertexShader: FULLSCREEN_VERT,
       fragmentShader: POST_FRAG,
       depthTest: false,
       depthWrite: false,
     });
 
-    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.postMaterial);
-    this.postScene.add(quad);
+    this.quadMesh = new THREE.Mesh(this.quadGeo, this.postMaterial);
+    this.postScene.add(this.quadMesh);
   }
 
   public setTier(tier: ResolutionTier, viewportWidth: number, viewportHeight: number): void {
@@ -125,6 +267,16 @@ export class PixelPipeline {
     this.postMaterial.uniforms.uInvertFlash.value = active ? 1.0 : 0.0;
   }
 
+  public setSunFlare(screenX: number, screenY: number, visibility: number): void {
+    (this.postMaterial.uniforms.uSunPos.value as THREE.Vector2).set(screenX, screenY);
+    this.postMaterial.uniforms.uSunVisible.value = Math.max(0, Math.min(1, visibility));
+  }
+
+  public setDynamicFx(boostFactor: number, dangerFactor: number): void {
+    this.postMaterial.uniforms.uBoostFx.value = Math.max(0, Math.min(1, boostFactor));
+    this.postMaterial.uniforms.uDangerFx.value = Math.max(0, Math.min(1, dangerFactor));
+  }
+
   public getInternalResolution(): { width: number; height: number } {
     return { width: this.renderWidth, height: this.renderHeight };
   }
@@ -134,13 +286,11 @@ export class PixelPipeline {
     const safeH = Math.max(1, Math.floor(viewportHeight));
     const aspect = safeW / safeH;
 
-    // Fill viewport cleanly (no black bars) at 1080p or 720p
     const baseHeight = this.tier === '720p' ? 720 : 1080;
     if (aspect >= 1) {
       this.renderHeight = baseHeight;
       this.renderWidth = Math.max(240, Math.round(baseHeight * aspect));
     } else {
-      // Portrait mobile fallback: keep horizontal pixels crisp enough
       this.renderWidth = Math.round(baseHeight * 0.85);
       this.renderHeight = Math.max(320, Math.round(this.renderWidth / aspect));
     }
@@ -149,8 +299,18 @@ export class PixelPipeline {
 
     if (this.target.width !== this.renderWidth || this.target.height !== this.renderHeight) {
       this.target.dispose();
-      this.target = this.createTarget(this.renderWidth, this.renderHeight);
+      this.bloomA.dispose();
+      this.bloomB.dispose();
+
+      this.target = this.createSceneTarget(this.renderWidth, this.renderHeight);
+      const bw = Math.max(120, Math.floor(this.renderWidth / 4));
+      const bh = Math.max(68, Math.floor(this.renderHeight / 4));
+      this.bloomA = this.createBloomTarget(bw, bh);
+      this.bloomB = this.createBloomTarget(bw, bh);
+
+      this.extractMat.uniforms.tDiffuse.value = this.target.texture;
       this.postMaterial.uniforms.tDiffuse.value = this.target.texture;
+      this.postMaterial.uniforms.tBloom.value = this.bloomA.texture;
       (this.postMaterial.uniforms.uResolution.value as THREE.Vector2).set(
         this.renderWidth,
         this.renderHeight,
@@ -164,24 +324,79 @@ export class PixelPipeline {
   }
 
   public render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
+    // 1. Render main 3D scene
     this.renderer.setRenderTarget(this.target);
     this.renderer.render(scene, camera);
+
+    // 2. Extract bright regions into quarter-res bloom buffer A
+    this.quadMesh.material = this.extractMat;
+    this.renderer.setRenderTarget(this.bloomA);
+    this.renderer.render(this.postScene, this.postCamera);
+
+    // 3. Two-iteration separable Gaussian blur for silky Ace Combat glow
+    const dx = 1.65 / this.bloomA.width;
+    const dy = 1.65 / this.bloomA.height;
+    this.quadMesh.material = this.blurMat;
+
+    // Horizontal pass 1
+    this.blurMat.uniforms.tInput.value = this.bloomA.texture;
+    (this.blurMat.uniforms.uDirection.value as THREE.Vector2).set(dx, 0);
+    this.renderer.setRenderTarget(this.bloomB);
+    this.renderer.render(this.postScene, this.postCamera);
+
+    // Vertical pass 1
+    this.blurMat.uniforms.tInput.value = this.bloomB.texture;
+    (this.blurMat.uniforms.uDirection.value as THREE.Vector2).set(0, dy);
+    this.renderer.setRenderTarget(this.bloomA);
+    this.renderer.render(this.postScene, this.postCamera);
+
+    // Wider horizontal pass 2
+    this.blurMat.uniforms.tInput.value = this.bloomA.texture;
+    (this.blurMat.uniforms.uDirection.value as THREE.Vector2).set(dx * 2.1, 0);
+    this.renderer.setRenderTarget(this.bloomB);
+    this.renderer.render(this.postScene, this.postCamera);
+
+    // Wider vertical pass 2
+    this.blurMat.uniforms.tInput.value = this.bloomB.texture;
+    (this.blurMat.uniforms.uDirection.value as THREE.Vector2).set(0, dy * 2.1);
+    this.renderer.setRenderTarget(this.bloomA);
+    this.renderer.render(this.postScene, this.postCamera);
+
+    // 4. Composite final frame to screen
+    this.quadMesh.material = this.postMaterial;
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.postScene, this.postCamera);
   }
 
   public dispose(): void {
     this.target.dispose();
+    this.bloomA.dispose();
+    this.bloomB.dispose();
+    this.quadGeo.dispose();
+    this.extractMat.dispose();
+    this.blurMat.dispose();
     this.postMaterial.dispose();
     this.renderer.dispose();
   }
 
-  private createTarget(width: number, height: number): THREE.WebGLRenderTarget {
+  private createSceneTarget(width: number, height: number): THREE.WebGLRenderTarget {
     return new THREE.WebGLRenderTarget(width, height, {
-      minFilter: THREE.NearestFilter,
-      magFilter: THREE.NearestFilter,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat,
       depthBuffer: true,
+      stencilBuffer: false,
+      generateMipmaps: false,
+      samples: 0,
+    });
+  }
+
+  private createBloomTarget(width: number, height: number): THREE.WebGLRenderTarget {
+    return new THREE.WebGLRenderTarget(width, height, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat,
+      depthBuffer: false,
       stencilBuffer: false,
       generateMipmaps: false,
       samples: 0,

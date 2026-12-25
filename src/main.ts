@@ -1,4 +1,5 @@
 import './style.css';
+import * as THREE from 'three';
 import { AudioEngine } from './audio/AudioEngine';
 import { loadHighScore, loadSettings, saveHighScore, saveSettings } from './config/settings';
 import type { GameScreen, GameSettings } from './config/types';
@@ -24,9 +25,25 @@ const pipeline = new PixelPipeline(
   settings.brightness,
 );
 const space = new SpaceScene();
+space.initEnvironment(pipeline.renderer);
 space.setDustVisible(settings.dust);
 space.setFogEnabled(settings.fog);
 const hud = new HudRenderer(hudCanvas);
+const sunProjVec = new THREE.Vector3();
+
+function updatePostFx(boostFactor: number, dangerFactor: number): void {
+  sunProjVec.copy(space.sunPos).project(sim.camera);
+  if (sunProjVec.z >= -1 && sunProjVec.z <= 1) {
+    const sx = sunProjVec.x * 0.5 + 0.5;
+    const sy = sunProjVec.y * 0.5 + 0.5;
+    const offEdge = Math.max(Math.abs(sunProjVec.x), Math.abs(sunProjVec.y));
+    const vis = Math.max(0, Math.min(1, 1.35 - offEdge * 0.85));
+    pipeline.setSunFlare(sx, sy, vis);
+  } else {
+    pipeline.setSunFlare(0.5, 0.5, 0);
+  }
+  pipeline.setDynamicFx(boostFactor, dangerFactor);
+}
 
 const ui = new UIManager(uiRoot, settings, {
   onUnlockAudio: () => audio.unlock(),
@@ -229,6 +246,7 @@ function loop(now: number): void {
   if (screen === 'MAIN_MENU' || screen === 'BOOT') {
     sim.stepMenuAttract(dt);
     pipeline.setInvertFlash(false);
+    updatePostFx(0, 0);
     pipeline.render(space.scene, sim.camera);
   } else if (screen === 'IN_GAME_HUD') {
     if (launchTimer > 0) {
@@ -248,20 +266,29 @@ function loop(now: number): void {
       ui.touchControls.consumeInput();
       sim.stepLaunchCruise(dt, label, fadeAlpha, entryProgress);
       pipeline.setInvertFlash(false);
+      updatePostFx(0.35, 0);
       pipeline.render(space.scene, sim.camera);
       hud.render(sim.hudSnapshot);
       ui.updateHud(sim.hudSnapshot);
     } else {
       const input = ui.touchControls.consumeInput();
       sim.step(dt, input);
-      pipeline.setInvertFlash(sim.hudSnapshot.shieldBreakFlash > 0);
+      const snap = sim.hudSnapshot;
+      const boostFx = snap.boostActive ? 1.0 : 0.0;
+      const dangerFx =
+        snap.incomingMissile && snap.incomingMissileDist <= 95
+          ? 0.5 + 0.5 * Math.sin(now * 0.025)
+          : 0.0;
+      pipeline.setInvertFlash(snap.shieldBreakFlash > 0);
+      updatePostFx(boostFx, dangerFx);
       pipeline.render(space.scene, sim.camera);
-      hud.render(sim.hudSnapshot);
-      ui.updateHud(sim.hudSnapshot);
+      hud.render(snap);
+      ui.updateHud(snap);
     }
   } else {
     // PAUSE_MENU / UPGRADE / RESULT: keep frozen last frame visible
     pipeline.setInvertFlash(false);
+    updatePostFx(0, 0);
     pipeline.render(space.scene, sim.camera);
     if (screen === 'PAUSE_MENU') {
       hud.render(sim.hudSnapshot);

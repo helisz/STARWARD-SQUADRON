@@ -14,6 +14,8 @@ export const MAX_MISSILES = 28;
 export const MAX_EXPLOSIONS = 300;
 export const MAX_SMOKE = 220;
 export const MAX_SHOCKWAVES = 16;
+export const MAX_DEBRIS = 96;
+export const TRAIL_POINTS = 34;
 export const DUST_COUNT = 160;
 export const ASTEROID_COUNT = 68;
 
@@ -29,15 +31,20 @@ export class SpaceScene {
   public readonly capitalRig: CapitalShipRig;
   public readonly capitalShip: THREE.Group;
   public readonly asteroids: AsteroidData[] = [];
+  public readonly sunPos = new THREE.Vector3(2170, 1190, -2730);
 
   public readonly laserMesh: THREE.InstancedMesh;
   public readonly laserCoreMesh: THREE.InstancedMesh;
   public readonly missileMesh: THREE.InstancedMesh;
   public readonly smokeMesh: THREE.InstancedMesh;
   public readonly explosionMesh: THREE.InstancedMesh;
+  public readonly debrisMesh: THREE.InstancedMesh;
   public readonly shockwaveMesh: THREE.InstancedMesh;
   public readonly dustMesh: THREE.InstancedMesh;
   public readonly asteroidMesh: THREE.InstancedMesh;
+  public readonly trailLeft: THREE.Mesh;
+  public readonly trailRight: THREE.Mesh;
+  public readonly trailCenter: THREE.Mesh;
   public readonly fxLightA: THREE.PointLight;
   public readonly fxLightB: THREE.PointLight;
   public readonly hemiLight: THREE.HemisphereLight;
@@ -52,10 +59,11 @@ export class SpaceScene {
   private readonly tmpPos = new THREE.Vector3();
   private readonly dustPositions: THREE.Vector3[] = [];
   private readonly dummyEuler = new THREE.Euler();
+  private envTarget: THREE.WebGLRenderTarget | null = null;
 
   constructor() {
     this.scene = new THREE.Scene();
-    this.fogRef = new THREE.FogExp2(0x111d3a, 0.00052);
+    this.fogRef = new THREE.FogExp2(0x0b152b, 0.00046);
     this.scene.fog = this.fogRef;
 
     this.textures = createTexturePack();
@@ -92,13 +100,44 @@ export class SpaceScene {
     planet.rotation.set(0.22, -0.45, 0.14);
     this.scene.add(planet);
 
-    // Subtle realistic atmospheric limb haze
+    // Realistic Fresnel atmospheric limb-scattering halo lit by the golden star
+    const sunDirWorld = this.sunPos.clone().sub(planet.position).normalize();
     const atmo = new THREE.Mesh(
-      new THREE.SphereGeometry(562, 36, 24),
-      new THREE.MeshBasicMaterial({
-        color: 0xaabbd1,
+      new THREE.SphereGeometry(568, 48, 36),
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uSunDir: { value: sunDirWorld },
+          uColorCool: { value: new THREE.Color(0x6ea8e8) },
+          uColorWarm: { value: new THREE.Color(0xffcfa0) },
+        },
+        vertexShader: /* glsl */ `
+          varying vec3 vWorldNormal;
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            vWorldNormal = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform vec3 uSunDir;
+          uniform vec3 uColorCool;
+          uniform vec3 uColorWarm;
+          varying vec3 vWorldNormal;
+          varying vec3 vWorldPos;
+          void main() {
+            vec3 viewDir = normalize(cameraPosition - vWorldPos);
+            float rim = clamp(1.0 - max(0.0, dot(-vWorldNormal, viewDir)), 0.0, 1.0);
+            float glow = pow(rim, 3.2);
+            float sunSide = smoothstep(-0.35, 0.75, dot(vWorldNormal, uSunDir));
+            vec3 col = mix(uColorCool, uColorWarm, sunSide * 0.45);
+            float alpha = glow * (0.18 + sunSide * 0.62);
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
         transparent: true,
-        opacity: 0.11,
+        blending: THREE.AdditiveBlending,
         side: THREE.BackSide,
         depthWrite: false,
         fog: false,
@@ -224,11 +263,14 @@ export class SpaceScene {
     this.capitalShip.rotation.set(0.05, 0.42, -0.06);
     this.scene.add(this.capitalShip);
 
-    // Asteroids InstancedMesh
+    // Asteroids InstancedMesh (PBR rock with bump craters)
     const astGeo = new THREE.DodecahedronGeometry(1, 0);
-    const astMat = new THREE.MeshToonMaterial({
+    const astMat = new THREE.MeshStandardMaterial({
       map: this.textures.asteroid,
-      gradientMap: this.textures.toonGradient,
+      bumpMap: this.textures.asteroidBump,
+      bumpScale: 0.25,
+      roughness: 0.9,
+      metalness: 0.08,
     });
     this.asteroidMesh = new THREE.InstancedMesh(astGeo, astMat, ASTEROID_COUNT);
     this.asteroidMesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
@@ -240,7 +282,7 @@ export class SpaceScene {
     const dustMat = new THREE.MeshBasicMaterial({
       color: 0xaad4ff,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.32,
       depthWrite: false,
     });
     this.dustMesh = new THREE.InstancedMesh(dustGeo, dustMat, DUST_COUNT);
@@ -297,8 +339,22 @@ export class SpaceScene {
     this.explosionMesh.count = 0;
     this.scene.add(this.explosionMesh);
 
+    // Pooled tumbling metallic debris shards for multi-layer explosions
+    const debrisGeo = new THREE.BoxGeometry(0.9, 0.22, 1.35);
+    const debrisMat = new THREE.MeshStandardMaterial({
+      color: 0xb0bed4,
+      roughness: 0.45,
+      metalness: 0.75,
+      emissive: 0x331c10,
+      emissiveIntensity: 0.35,
+    });
+    this.debrisMesh = new THREE.InstancedMesh(debrisGeo, debrisMat, MAX_DEBRIS);
+    this.debrisMesh.frustumCulled = false;
+    this.debrisMesh.count = 0;
+    this.scene.add(this.debrisMesh);
+
     // Pooled expanding shockwave rings
-    const ringGeo = new THREE.RingGeometry(0.78, 1.0, 12);
+    const ringGeo = new THREE.RingGeometry(0.78, 1.0, 16);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       side: THREE.DoubleSide,
@@ -310,6 +366,77 @@ export class SpaceScene {
     this.shockwaveMesh.frustumCulled = false;
     this.shockwaveMesh.count = 0;
     this.scene.add(this.shockwaveMesh);
+
+    // Ace Combat wingtip vapor contrails & center engine afterburner ribbon
+    this.trailLeft = this.createTrailRibbon(0xa6e4ff, 0.55);
+    this.trailRight = this.createTrailRibbon(0xa6e4ff, 0.55);
+    this.trailCenter = this.createTrailRibbon(0xffa852, 0.65);
+    this.scene.add(this.trailLeft, this.trailRight, this.trailCenter);
+  }
+
+  private createTrailRibbon(colorHex: number, opacity: number): THREE.Mesh {
+    const geo = new THREE.BufferGeometry();
+    const positions = new Float32Array(TRAIL_POINTS * 2 * 3);
+    const colors = new Float32Array(TRAIL_POINTS * 2 * 3);
+    const indices: number[] = [];
+    for (let i = 0; i < TRAIL_POINTS - 1; i += 1) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices.push(a, b, c, b, d, c);
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      vertexColors: true,
+      transparent: true,
+      opacity,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+
+  /**
+   * Bakes a procedural deep-space PMREM reflection environment so PBR metals gleam
+   * realistically with golden starlight above/right and cool blue planet bounce opposite.
+   */
+  public initEnvironment(renderer: THREE.WebGLRenderer): void {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x0b162e);
+
+    const sunOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(2.8, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffe9b5 }),
+    );
+    sunOrb.position.set(14, 8, -18);
+    envScene.add(sunOrb);
+
+    const planetOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(5.5, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0x6ea6e0 }),
+    );
+    planetOrb.position.set(-14, 4, -18);
+    envScene.add(planetOrb);
+
+    const rimBand = new THREE.Mesh(
+      new THREE.BoxGeometry(36, 4, 2),
+      new THREE.MeshBasicMaterial({ color: 0x2a4575 }),
+    );
+    rimBand.position.set(0, -10, 12);
+    envScene.add(rimBand);
+
+    this.envTarget = pmrem.fromScene(envScene, 0.04);
+    this.scene.environment = this.envTarget.texture;
+    pmrem.dispose();
   }
 
   public setDustVisible(visible: boolean): void {

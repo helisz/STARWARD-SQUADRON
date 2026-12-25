@@ -21,7 +21,7 @@ export interface PlayerShipRig {
 
 export interface EnemyMeshRig {
   group: THREE.Group;
-  hullMat: THREE.MeshToonMaterial;
+  hullMat: THREE.MeshStandardMaterial;
 }
 
 export interface CapitalShipRig {
@@ -60,30 +60,46 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
   hullGroup.name = 'ship_player_hull';
   root.add(hullGroup);
 
-  const hullMat = new THREE.MeshToonMaterial({
+  const hullMat = new THREE.MeshStandardMaterial({
     map: textures.playerHull,
-    gradientMap: textures.toonGradient,
+    bumpMap: textures.playerBump,
+    bumpScale: 0.08,
+    roughnessMap: textures.playerRoughness,
+    roughness: 0.56,
+    metalness: 0.62,
+    envMapIntensity: 1.35,
   });
-  const darkMat = new THREE.MeshToonMaterial({
-    color: 0x485469,
-    gradientMap: textures.toonGradient,
+  const darkMat = new THREE.MeshStandardMaterial({
+    color: 0x3b4657,
+    bumpMap: textures.playerBump,
+    bumpScale: 0.05,
+    roughness: 0.48,
+    metalness: 0.72,
+    envMapIntensity: 1.25,
   });
-  const canopyMat = new THREE.MeshToonMaterial({
-    color: 0x3b88c3,
-    emissive: 0x163f66,
-    gradientMap: textures.toonGradient,
+  const canopyMat = new THREE.MeshStandardMaterial({
+    color: 0x2a6ea8,
+    emissive: 0x0d2642,
+    emissiveIntensity: 0.35,
+    roughness: 0.08,
+    metalness: 0.28,
+    envMapIntensity: 1.85,
   });
-  const accentMat = new THREE.MeshToonMaterial({
-    color: 0xef6a32,
-    gradientMap: textures.toonGradient,
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: 0xe6642b,
+    roughness: 0.34,
+    metalness: 0.35,
+    envMapIntensity: 1.15,
   });
-  const goldMat = new THREE.MeshToonMaterial({
-    color: 0xffc857,
-    gradientMap: textures.toonGradient,
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xd9a84e,
+    roughness: 0.28,
+    metalness: 0.85,
+    envMapIntensity: 1.45,
   });
-  const flameOuterMat = new THREE.MeshBasicMaterial({ color: 0xff5a22 });
-  const flameCoreMat = new THREE.MeshBasicMaterial({ color: 0xfff2c2 });
-  const flashMat = new THREE.MeshBasicMaterial({ color: 0xff7b42 });
+  const flameOuterMat = new THREE.MeshBasicMaterial({ color: 0xff7b2e });
+  const flameCoreMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc });
+  const flashMat = new THREE.MeshBasicMaterial({ color: 0xffaa5c });
 
   // Sleek tapered nose cone (faceted octagonal fuselage pointing toward -Z)
   const noseGeo = new THREE.CylinderGeometry(0.18, 0.62, 4.4, 8);
@@ -299,13 +315,16 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
   const cOffY = -cockpitAnchor.position.y;
   const cOffZ = -cockpitAnchor.position.z;
 
-  // High-contrast metallic cockpit material so golden starlight creates strong light/shadow shifts by angle
+  // High-contrast brushed titanium cockpit material catching golden starlight & blue planet bounce
   const frameMat = new THREE.MeshStandardMaterial({
     map: textures.cockpitMetal,
-    roughness: 0.48,
-    metalness: 0.35,
-    emissive: 0x0e1624,
-    emissiveIntensity: 0.16,
+    bumpMap: textures.cockpitBump,
+    bumpScale: 0.04,
+    roughness: 0.42,
+    metalness: 0.65,
+    emissive: 0x0e1828,
+    emissiveIntensity: 0.14,
+    envMapIntensity: 1.25,
   });
   const cockpitPanel = new CockpitPanel();
 
@@ -353,6 +372,23 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
   topBar.position.set(0, 1.06 + cOffY, -1.15 + cOffZ);
   cockpitGroup.add(topBar);
 
+  // Subtle curved-feel canopy glass reflection tint (low opacity so visibility stays crystal clear)
+  const canopyGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.72, 1.02),
+    new THREE.MeshStandardMaterial({
+      color: 0x99ccff,
+      transparent: true,
+      opacity: 0.045,
+      roughness: 0.06,
+      metalness: 0.4,
+      depthWrite: false,
+      envMapIntensity: 2.0,
+    }),
+  );
+  canopyGlass.position.set(0, 0.58 + cOffY, -1.19 + cOffZ);
+  canopyGlass.renderOrder = 0;
+  cockpitGroup.add(canopyGlass);
+
   // Visible sculpted ship nose ahead of the canopy (kept cleanly below the instrument screen)
   const noseCockpit = new THREE.Mesh(noseGeo, hullMat);
   noseCockpit.position.set(0, -0.36 + cOffY, -3.25 + cOffZ);
@@ -381,20 +417,28 @@ export function createEnemyMesh(
   textures: TexturePack,
 ): EnemyMeshRig {
   const group = new THREE.Group();
-  const hullMat = new THREE.MeshToonMaterial({
+  const hullMat = new THREE.MeshStandardMaterial({
     map: textures.enemyHull,
-    gradientMap: textures.toonGradient,
-    emissive: kind === 'elite' ? 0x3b1f2e : 0x263047,
-    emissiveIntensity: kind === 'elite' ? 0.55 : 0.45,
+    bumpMap: textures.enemyBump,
+    bumpScale: 0.07,
+    roughness: 0.44,
+    metalness: 0.68,
+    emissive: kind === 'elite' ? 0x3b1f2e : 0x222c42,
+    emissiveIntensity: kind === 'elite' ? 0.48 : 0.36,
+    envMapIntensity: 1.35,
   });
   const glowMat = new THREE.MeshBasicMaterial({
     color: kind === 'elite' ? 0xff2e63 : kind === 'fighter' ? 0xff4252 : 0xffaa2b,
   });
-  const darkMat = new THREE.MeshToonMaterial({
-    color: kind === 'elite' ? 0x333a4f : 0x525e7a,
-    gradientMap: textures.toonGradient,
-    emissive: 0x1a2233,
-    emissiveIntensity: 0.35,
+  const darkMat = new THREE.MeshStandardMaterial({
+    color: kind === 'elite' ? 0x30384c : 0x4b5770,
+    bumpMap: textures.enemyBump,
+    bumpScale: 0.05,
+    roughness: 0.46,
+    metalness: 0.74,
+    emissive: 0x161f30,
+    emissiveIntensity: 0.25,
+    envMapIntensity: 1.25,
   });
 
   if (kind === 'fighter') {
@@ -427,11 +471,13 @@ export function createEnemyMesh(
     group.add(eye);
   } else if (kind === 'elite') {
     // Larger, aggressive twin-dagger Elite Ace interceptor (~1.55x fighter silhouette)
-    const goldMat = new THREE.MeshToonMaterial({
-      color: 0xffc857,
-      gradientMap: textures.toonGradient,
-      emissive: 0x4a3310,
-      emissiveIntensity: 0.45,
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xe6b85c,
+      roughness: 0.28,
+      metalness: 0.86,
+      emissive: 0x3a260a,
+      emissiveIntensity: 0.35,
+      envMapIntensity: 1.4,
     });
     const corePod = new THREE.Mesh(new THREE.IcosahedronGeometry(1.45, 1), hullMat);
     corePod.scale.set(1.1, 0.85, 1.45);
@@ -500,17 +546,25 @@ export function createCapitalShip(textures: TexturePack): CapitalShipRig {
   const group = new THREE.Group();
   group.name = 'ship_capital_dreadnought';
 
-  const hullMat = new THREE.MeshToonMaterial({
+  const hullMat = new THREE.MeshStandardMaterial({
     map: textures.capitalHull,
-    gradientMap: textures.toonGradient,
-    emissive: 0x27344a,
-    emissiveIntensity: 0.38,
-  });
-  const darkMat = new THREE.MeshToonMaterial({
-    color: 0x58657d,
-    gradientMap: textures.toonGradient,
-    emissive: 0x1a2333,
+    bumpMap: textures.capitalBump,
+    bumpScale: 0.22,
+    roughness: 0.5,
+    metalness: 0.64,
+    emissive: 0x1d283b,
     emissiveIntensity: 0.3,
+    envMapIntensity: 1.35,
+  });
+  const darkMat = new THREE.MeshStandardMaterial({
+    color: 0x475369,
+    bumpMap: textures.capitalBump,
+    bumpScale: 0.16,
+    roughness: 0.52,
+    metalness: 0.72,
+    emissive: 0x141c2b,
+    emissiveIntensity: 0.22,
+    envMapIntensity: 1.25,
   });
   const engineGlow = new THREE.MeshBasicMaterial({ color: 0x62e8ff });
   const navBeacons: THREE.Mesh[] = [];
