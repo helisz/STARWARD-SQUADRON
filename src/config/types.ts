@@ -10,7 +10,7 @@ export type CameraView = 'COCKPIT' | 'CHASE';
 
 export type EnergyPreset = 'BAL' | 'WPN' | 'SHD' | 'ENG';
 
-export type ResolutionTier = '270p' | '360p' | '540p';
+export type ResolutionTier = '270p' | '360p' | '540p' | '720p' | '1080p';
 
 export type UpgradeId =
   | 'rapid_blaster'
@@ -67,6 +67,7 @@ export interface GameSettings {
   resolution: ResolutionTier;
   dither: boolean;
   brightness: number; // 0.8..1.8
+  fov: number; // 50..100 (default 68)
   dust: boolean;
   fog: boolean;
   sensitivity: number; // 0.4..2.0

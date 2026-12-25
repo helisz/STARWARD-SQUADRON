@@ -209,6 +209,7 @@ export class Simulation {
   private readonly tmpScale = new THREE.Vector3();
   private readonly axisX = new THREE.Vector3(1, 0, 0);
   private readonly axisY = new THREE.Vector3(0, 1, 0);
+  private readonly axisZ = new THREE.Vector3(0, 0, 1);
 
   private readonly colorLaserPlayer = new THREE.Color(0xff4232);
   private readonly colorLaserEnemy = new THREE.Color(0x38ff72);
@@ -1550,8 +1551,11 @@ export class Simulation {
     // positive rotation.z dips the LEFT wing, negative dips the RIGHT wing.
     const targetBank = -yawInput * 0.44;
     this.currentBank += (targetBank - this.currentBank) * 0.16;
-    this.space.playerRig.hullGroup.rotation.z =
-      this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank;
+    const rollOrBank = this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank;
+    this.space.playerRig.hullGroup.rotation.z = rollOrBank;
+    // Also roll/bank the 1P cockpit interior cleanly
+    this.space.playerRig.cockpitGroup.rotation.z =
+      this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank * 0.35;
 
     // Thruster flame + white inner core flicker
     const flicker = 0.92 + Math.random() * 0.22;
@@ -1604,9 +1608,17 @@ export class Simulation {
       this.camera.position.y += (Math.random() - 0.5) * this.shakeIntensity * 0.55;
     }
 
+    // Apply full 360 barrel roll & subtle banking to 1P camera (blended cleanly out in 3P)
     this.camera.quaternion.copy(this.playerQuat);
+    const cockpitWeight = 1 - this.viewBlend;
+    if (cockpitWeight > 0.01) {
+      const camRoll = (this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank * 0.35) * cockpitWeight;
+      this.tmpQuatA.setFromAxisAngle(this.axisZ, camRoll);
+      this.camera.quaternion.multiply(this.tmpQuatA);
+    }
 
-    const targetFov = 68 + this.viewBlend * 4 + (this.boostActive ? 11 : 0);
+    const baseFov = this.settings.fov;
+    const targetFov = baseFov + this.viewBlend * 4 + (this.boostActive ? 11 : 0);
     this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 8);
     this.camera.updateProjectionMatrix();
   }

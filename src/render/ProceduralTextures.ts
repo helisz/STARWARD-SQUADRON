@@ -177,17 +177,17 @@ export function createTexturePack(): TexturePack {
   });
 
   const cockpitMetal = makePixelTexture(32, 32, (ctx, w, h) => {
-    ctx.fillStyle = '#222c3e';
+    ctx.fillStyle = '#36445c';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#3d4f6b';
+    ctx.fillStyle = '#5a6f91';
     ctx.fillRect(0, 0, w, 2);
     ctx.fillRect(0, 16, w, 2);
-    ctx.fillStyle = '#151c29';
+    ctx.fillStyle = '#232e40';
     ctx.fillRect(0, 14, w, 2);
-    ctx.fillStyle = '#566d91';
+    ctx.fillStyle = '#7c96bd';
     ctx.fillRect(4, 5, 6, 1);
     ctx.fillRect(18, 11, 5, 1);
-    ctx.fillStyle = '#f2a93b';
+    ctx.fillStyle = '#ffbe4d';
     ctx.fillRect(2, 26, 4, 2);
     ctx.fillRect(10, 26, 4, 2);
     ctx.fillRect(18, 26, 4, 2);

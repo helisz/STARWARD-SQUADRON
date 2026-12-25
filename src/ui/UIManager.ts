@@ -420,7 +420,17 @@ export class UIManager {
           <div class="setting-row">
             <span>INTERNAL RES</span>
             <button type="button" class="toggle-btn on" data-toggle="resolution">
-              ${s.resolution === '270p' ? '480x270' : s.resolution === '360p' ? '640x360' : '960x540'}
+              ${
+                s.resolution === '270p'
+                  ? '480x270'
+                  : s.resolution === '360p'
+                    ? '640x360'
+                    : s.resolution === '540p'
+                      ? '960x540'
+                      : s.resolution === '720p'
+                        ? '1280x720'
+                        : '1920x1080'
+              }
             </button>
           </div>
           <div class="setting-row">
@@ -432,6 +442,10 @@ export class UIManager {
           <label class="setting-row">
             <span>BRIGHTNESS (${Math.round(s.brightness * 100)}%)</span>
             <input type="range" min="80" max="180" value="${Math.round(s.brightness * 100)}" data-key="brightness" />
+          </label>
+          <label class="setting-row">
+            <span>FOV (${Math.round(s.fov)}°)</span>
+            <input type="range" min="50" max="100" value="${Math.round(s.fov)}" data-key="fov" />
           </label>
           <div class="setting-row">
             <span>SPACE DUST</span>
@@ -482,6 +496,14 @@ export class UIManager {
       if (label) label.textContent = `BRIGHTNESS (${Math.round(val * 100)}%)`;
     });
 
+    this.settingsModal.querySelector('[data-key="fov"]')?.addEventListener('input', (e) => {
+      const val = Number((e.target as HTMLInputElement).value);
+      this.settings.fov = val;
+      this.actions.onSettingsChange({ ...this.settings });
+      const label = (e.target as HTMLElement).previousElementSibling;
+      if (label) label.textContent = `FOV (${Math.round(val)}°)`;
+    });
+
     this.settingsModal.querySelector('[data-key="sensitivity"]')?.addEventListener('input', (e) => {
       const val = Number((e.target as HTMLInputElement).value) / 100;
       this.settings.sensitivity = val;
@@ -495,12 +517,9 @@ export class UIManager {
         const key = (btn as HTMLButtonElement).dataset.toggle;
         if (key === 'muted') this.settings.muted = !this.settings.muted;
         if (key === 'resolution') {
-          this.settings.resolution =
-            this.settings.resolution === '540p'
-              ? '360p'
-              : this.settings.resolution === '360p'
-                ? '270p'
-                : '540p';
+          const order = ['270p', '360p', '540p', '720p', '1080p'] as const;
+          const idx = order.indexOf(this.settings.resolution);
+          this.settings.resolution = order[(idx + 1) % order.length];
         }
         if (key === 'dither') this.settings.dither = !this.settings.dither;
         if (key === 'dust') this.settings.dust = !this.settings.dust;

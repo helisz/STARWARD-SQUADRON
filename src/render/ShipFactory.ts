@@ -296,6 +296,8 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
   const frameMat = new THREE.MeshToonMaterial({
     map: textures.cockpitMetal,
     gradientMap: textures.toonGradient,
+    emissive: 0x25344c,
+    emissiveIntensity: 0.72,
   });
   const cockpitPanel = new CockpitPanel();
 

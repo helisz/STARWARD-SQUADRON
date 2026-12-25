@@ -135,7 +135,16 @@ export class PixelPipeline {
     const aspect = safeW / safeH;
 
     // Fill viewport cleanly (no black bars) while keeping crisp pixel buffer
-    const baseHeight = this.tier === '270p' ? 270 : this.tier === '360p' ? 360 : 540;
+    const baseHeight =
+      this.tier === '270p'
+        ? 270
+        : this.tier === '360p'
+          ? 360
+          : this.tier === '540p'
+            ? 540
+            : this.tier === '720p'
+              ? 720
+              : 1080;
     if (aspect >= 1) {
       this.renderHeight = baseHeight;
       this.renderWidth = Math.max(240, Math.round(baseHeight * aspect));
