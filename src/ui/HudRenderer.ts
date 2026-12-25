@@ -198,31 +198,45 @@ export class HudRenderer {
       const onScreen = m.inFront && px >= 8 && px <= w - 8 && py >= 8 && py <= h - 8;
 
       if (!onScreen) {
-        // Off-screen enemies: subtle thin grey square frame clamped to viewport edge
+        // Off-screen enemies: directional arrow pointing toward target (larger when close, smaller when far)
         const dirSign = m.inFront ? 1 : -1;
         const dx = (m.x - 0.5) * dirSign;
         const dy = (m.y - 0.5) * dirSign;
         const angle = Math.atan2(dy, dx);
-        const rx = Math.max(14, Math.min(w - 14, w * 0.5 + Math.cos(angle) * Math.min(w * 0.44, 260)));
-        const ry = Math.max(14, Math.min(h - 14, h * 0.5 + Math.sin(angle) * Math.min(h * 0.4, 185)));
-        const s = isBoss ? 10 : 8;
-        ctx.strokeStyle = 'rgba(154, 166, 184, 0.85)';
-        ctx.lineWidth = 1.2;
-        ctx.strokeRect(Math.round(rx - s / 2), Math.round(ry - s / 2), s, s);
+        const rx = Math.max(18, Math.min(w - 18, w * 0.5 + Math.cos(angle) * Math.min(w * 0.44, 280)));
+        const ry = Math.max(22, Math.min(h - 22, h * 0.5 + Math.sin(angle) * Math.min(h * 0.4, 200)));
+
+        // Distance scaling: close (<90m) -> 1.35x, far (>=380m) -> 0.62x
+        const distNorm = Math.max(0, Math.min(1, (m.distance - 80) / 300));
+        const arrowScale = (isBoss ? 1.25 : 1.0) * (1.35 - distNorm * 0.73);
+
+        ctx.save();
+        ctx.translate(Math.round(rx), Math.round(ry));
+        ctx.rotate(angle);
+        ctx.scale(arrowScale, arrowScale);
+        ctx.fillStyle = isBoss ? '#ffaa2b' : m.distance <= 340 ? '#ff9f43' : '#9aa6b8';
+        ctx.beginPath();
+        ctx.moveTo(9, 0);
+        ctx.lineTo(-6, -6);
+        ctx.lineTo(-3, 0);
+        ctx.lineTo(-6, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
         continue;
       }
 
-      // Color states (keeping existing lock-on & gun logic untouched):
-      // - Out of gun range (>340m): subtle grey thin bracket
-      // - In gun range: crisp orange bracket (#ff9f43)
-      // - Full missile lock: crisp red bracket (#ff384d)
+      // On-screen enemy box color states (lock & gun logic untouched):
+      // - Outside gun range (>340m): thin grey box around enemy
+      // - Inside gun range (<=340m): orange box around enemy
+      // - Full missile lock: red box around enemy
       const isMissileLocked = m.isLocked && m.lockProgress >= 0.99;
       const inGunRange = m.distance <= 340;
       const baseColor = isMissileLocked
         ? '#ff384d'
         : inGunRange
           ? '#ff9f43'
-          : '#8e9bae';
+          : '#9aa6b8';
 
       const size = isMissileLocked ? 16 : m.isLocked ? 15 : isBoss ? 14 : 10;
       ctx.strokeStyle = baseColor;
