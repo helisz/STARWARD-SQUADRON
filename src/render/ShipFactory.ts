@@ -322,15 +322,15 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
 
   // Live diegetic 3D instrument display plane facing the pilot camera cleanly
   const screenMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.04, 0.46),
+    new THREE.PlaneGeometry(1.12, 0.50),
     new THREE.MeshBasicMaterial({
       map: cockpitPanel.texture,
       fog: false,
     }),
   );
   screenMesh.name = 'cockpit_instrument_screen';
-  screenMesh.position.set(0, 0.13 + cOffY, -1.34 + cOffZ);
-  screenMesh.rotation.x = -0.22;
+  screenMesh.position.set(0, 0.14 + cOffY, -1.30 + cOffZ);
+  screenMesh.rotation.x = -0.16;
   cockpitGroup.add(screenMesh);
 
   // Diagonal armored canopy struts framing the pilot viewport
