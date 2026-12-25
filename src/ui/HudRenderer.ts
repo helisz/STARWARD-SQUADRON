@@ -147,44 +147,45 @@ export class HudRenderer {
     const now = performance.now();
     const dist = snap.incomingMissileDist;
 
-    // 3 proximity tiers:
-    // - Far (> 150m): steady crisp white
-    // - Mid (75m..150m): orange, moderate blink
-    // - Critical (<= 75m): red, very fast blink (ROLL now triggers DODGE!)
+    // 3 proximity tiers (all clearly blinking, accelerating as missile closes in):
+    // - Far (> 150m): white, slow blink (360ms)
+    // - Mid (75m..150m): orange, medium-fast blink (160ms)
+    // - Critical (<= 75m): red, very fast urgent blink (65ms) — ROLL triggers DODGE!
     let color = '#ffffff';
-    let visible = true;
+    let visible = Math.floor(now / 360) % 2 === 0;
     if (dist <= 75) {
       color = '#ff384d';
-      visible = Math.floor(now / 70) % 2 === 0;
+      visible = Math.floor(now / 65) % 2 === 0;
     } else if (dist <= 150) {
       color = '#ff9f43';
-      visible = Math.floor(now / 210) % 2 === 0;
+      visible = Math.floor(now / 160) % 2 === 0;
     }
 
-    const textY = cy - 46;
-    const arrowY = cy - 28;
+    // Halfway between reticle and top of screen
+    const textY = Math.round(cy * 0.5);
+    const arrowY = textY + 28;
 
     ctx.save();
     if (visible) {
-      ctx.font = 'bold 9px "Silkscreen", monospace';
+      ctx.font = 'bold 18px "Silkscreen", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#040a16';
-      ctx.fillText('[MISSILE]', cx + 1, textY + 1);
+      ctx.fillText('[MISSILE]', cx + 2, textY + 2);
       ctx.fillStyle = color;
       ctx.fillText('[MISSILE]', cx, textY);
     }
 
-    // 8-way quantized small directional arrow directly under [MISSILE]
+    // 2x larger 8-way quantized directional arrow directly under [MISSILE]
     const snappedAngle = Math.round(snap.incomingMissileAngle / (Math.PI / 4)) * (Math.PI / 4);
     ctx.translate(cx, arrowY);
     ctx.rotate(snappedAngle);
-    ctx.fillStyle = visible ? color : 'rgba(255, 56, 77, 0.35)';
+    ctx.fillStyle = visible ? color : 'rgba(255, 255, 255, 0.18)';
     ctx.beginPath();
-    ctx.moveTo(7, 0);
-    ctx.lineTo(-4, -5);
-    ctx.lineTo(-2, 0);
-    ctx.lineTo(-4, 5);
+    ctx.moveTo(14, 0);
+    ctx.lineTo(-8, -10);
+    ctx.lineTo(-4, 0);
+    ctx.lineTo(-8, 10);
     ctx.closePath();
     ctx.fill();
     ctx.restore();

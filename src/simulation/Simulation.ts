@@ -139,7 +139,9 @@ export class Simulation {
   private rollTimer = 0;
   private rollCooldown = 0;
   private rollDir = 1;
+  private rollMode: 'SIDE' | 'BACKFLIP' = 'SIDE';
   private rollSpinAngle = 0;
+  private rollPitchAngle = 0;
   private preRollView: CameraView | null = null;
 
   private missiles = 6;
@@ -442,6 +444,8 @@ export class Simulation {
     this.rollTimer = 0;
     this.rollCooldown = 0;
     this.rollSpinAngle = 0;
+    this.rollPitchAngle = 0;
+    this.rollMode = 'SIDE';
     this.preRollView = null;
     this.missiles = this.maxMissiles;
     this.empCooldown = 0;
@@ -619,6 +623,8 @@ export class Simulation {
     this.rollTimer = 0;
     this.rollCooldown = 0;
     this.rollSpinAngle = 0;
+    this.rollPitchAngle = 0;
+    this.rollMode = 'SIDE';
     this.preRollView = null;
     this.maxMissiles = 6;
     this.missiles = 6;
@@ -797,7 +803,13 @@ export class Simulation {
     if (input.rollPressed && this.rollCooldown <= 0 && this.rollTimer <= 0) {
       this.rollTimer = 0.48;
       this.rollCooldown = 2.4;
-      this.rollDir = input.yaw >= 0 ? -1 : 1;
+      if (Math.abs(input.pitch) > Math.abs(input.yaw) && Math.abs(input.pitch) > 0.15) {
+        this.rollMode = 'BACKFLIP';
+        this.rollDir = 1;
+      } else {
+        this.rollMode = 'SIDE';
+        this.rollDir = input.yaw < 0 ? 1 : -1;
+      }
       // Vent 20% weapon heat on evasive roll
       this.heat = Math.max(0, this.heat - 0.2);
       if (this.heat < 0.25) this.overheated = false;
@@ -834,14 +846,22 @@ export class Simulation {
       const t = 1 - this.rollTimer / 0.48;
       // Smooth cubic ease-in-out (slow -> fast -> slow, same 0.48s total duration)
       const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      this.rollSpinAngle = eased * Math.PI * 2 * this.rollDir;
-
-      // Crisp sideways evasive dodge impulse
-      this.tmpRight.set(1, 0, 0).applyQuaternion(this.playerQuat);
-      this.playerPos.addScaledVector(
-        this.tmpRight,
-        -this.rollDir * Math.sin(t * Math.PI) * 28 * dt,
-      );
+      if (this.rollMode === 'BACKFLIP') {
+        this.rollSpinAngle = 0;
+        this.rollPitchAngle = eased * Math.PI * 2;
+        // Upward evasive pull into the 360° backward loop
+        this.tmpVecA.set(0, 1, 0).applyQuaternion(this.playerQuat);
+        this.playerPos.addScaledVector(this.tmpVecA, Math.sin(t * Math.PI) * 28 * dt);
+      } else {
+        this.rollPitchAngle = 0;
+        this.rollSpinAngle = eased * Math.PI * 2 * this.rollDir;
+        // Crisp sideways evasive dodge impulse
+        this.tmpRight.set(1, 0, 0).applyQuaternion(this.playerQuat);
+        this.playerPos.addScaledVector(
+          this.tmpRight,
+          -this.rollDir * Math.sin(t * Math.PI) * 28 * dt,
+        );
+      }
 
       // Continuously deflect nearby enemy missiles & laser bolts during roll i-frames
       for (const m of this.missilePool) {
@@ -858,6 +878,7 @@ export class Simulation {
       for (const l of this.lasers) {
         if (l.active && !l.fromPlayer && l.pos.distanceTo(this.playerPos) < 22) {
           // Deflect laser harmlessly off to the side
+          this.tmpRight.set(1, 0, 0).applyQuaternion(this.playerQuat);
           l.vel.reflect(this.tmpRight);
           l.fromPlayer = true;
           l.life = Math.min(l.life, 0.6);
@@ -866,6 +887,7 @@ export class Simulation {
 
       if (this.rollTimer === 0) {
         this.rollSpinAngle = 0;
+        this.rollPitchAngle = 0;
         if (this.preRollView) {
           this.view = this.preRollView;
           this.preRollView = null;
@@ -1806,11 +1828,17 @@ export class Simulation {
     // positive rotation.z dips the LEFT wing, negative dips the RIGHT wing.
     const targetBank = -yawInput * 0.44;
     this.currentBank += (targetBank - this.currentBank) * 0.16;
-    const rollOrBank = this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank;
-    this.space.playerRig.hullGroup.rotation.z = rollOrBank;
-    // Cockpit leans noticeably with steering, and rolls rigidly 360 during ROLL
+    const isRolling = this.rollTimer > 0;
+    this.space.playerRig.hullGroup.rotation.z =
+      isRolling && this.rollMode === 'SIDE' ? this.rollSpinAngle : this.currentBank;
+    this.space.playerRig.hullGroup.rotation.x =
+      isRolling && this.rollMode === 'BACKFLIP' ? this.rollPitchAngle : 0;
+
+    // Cockpit leans noticeably with steering, and rolls/flips rigidly 360 during ROLL
     this.space.playerRig.cockpitGroup.rotation.z =
-      this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank * 0.48;
+      isRolling && this.rollMode === 'SIDE' ? this.rollSpinAngle : this.currentBank * 0.48;
+    this.space.playerRig.cockpitGroup.rotation.x =
+      isRolling && this.rollMode === 'BACKFLIP' ? this.rollPitchAngle : 0;
 
     // Thruster flame + white inner core flicker
     const flicker = 0.92 + Math.random() * 0.22;
@@ -1863,14 +1891,19 @@ export class Simulation {
       this.camera.position.y += (Math.random() - 0.5) * this.shakeIntensity * 0.55;
     }
 
-    // Apply full 360 barrel roll rigidly to 1P camera, and lighter bank during steering so cockpit lean is visible
+    // Apply full 360 side roll or backflip rigidly to 1P camera, and lighter bank during steering
     this.camera.quaternion.copy(this.playerQuat);
     const cockpitWeight = 1 - this.viewBlend;
     if (cockpitWeight > 0.01) {
-      const camRoll =
-        (this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank * 0.14) * cockpitWeight;
-      this.tmpQuatA.setFromAxisAngle(this.axisZ, camRoll);
-      this.camera.quaternion.multiply(this.tmpQuatA);
+      if (this.rollTimer > 0 && this.rollMode === 'BACKFLIP') {
+        this.tmpQuatA.setFromAxisAngle(this.axisX, this.rollPitchAngle * cockpitWeight);
+        this.camera.quaternion.multiply(this.tmpQuatA);
+      } else {
+        const camRoll =
+          (this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank * 0.14) * cockpitWeight;
+        this.tmpQuatA.setFromAxisAngle(this.axisZ, camRoll);
+        this.camera.quaternion.multiply(this.tmpQuatA);
+      }
     }
 
     const baseFov = this.settings.fov;
