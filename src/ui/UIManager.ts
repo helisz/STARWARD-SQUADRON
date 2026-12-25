@@ -9,6 +9,18 @@ import {
 } from '../config/types';
 import { TouchControls } from './TouchControls';
 
+export interface DevActions {
+  isGodMode: () => boolean;
+  onToggleGodMode: () => void;
+  onRefillAll: () => void;
+  onKillAll: () => void;
+  onJumpWave: (wave: number) => void;
+  onJumpBoss: (stage: 'SHIELD_DOMES' | 'TURRETS' | 'REACTOR_CORE') => void;
+  onTriggerUpgrade: () => void;
+  onToggleView: () => void;
+  onFinish: (victory: boolean) => void;
+}
+
 export interface UIActions {
   onPlay: () => void;
   onResume: () => void;
@@ -19,6 +31,7 @@ export interface UIActions {
   onSettingsChange: (next: GameSettings) => void;
   onUnlockAudio: () => void;
   onPickUpgrade: (id: UpgradeId) => void;
+  dev: DevActions;
 }
 
 export class UIManager {
@@ -29,16 +42,20 @@ export class UIManager {
   private settings: GameSettings;
   private screen: GameScreen = 'BOOT';
   private modalOpen: 'NONE' | 'SETTINGS' | 'CONTROLS' = 'NONE';
+  private devOpen = false;
   private fsFallbackTimer = 0;
 
   // Persistent overlays
   private readonly topUtility: HTMLDivElement;
   private readonly audioBtn: HTMLButtonElement;
   private readonly fsBtn: HTMLButtonElement;
+  private readonly devBtn: HTMLButtonElement;
   private readonly pauseBtn: HTMLButtonElement;
+  private readonly cacheBtn: HTMLButtonElement;
   private readonly versionBadge: HTMLDivElement;
   private readonly hudStats: HTMLDivElement;
   private readonly toastEl: HTMLDivElement;
+  private readonly devDrawer: HTMLDivElement;
 
   // Screens
   private readonly bootEl: HTMLDivElement;
@@ -82,6 +99,16 @@ export class UIManager {
     this.fsBtn.title = 'Toggle Fullscreen';
     this.fsBtn.addEventListener('click', () => this.toggleFullscreen());
 
+    this.devBtn = document.createElement('button');
+    this.devBtn.type = 'button';
+    this.devBtn.className = 'icon-btn dev-toggle hidden';
+    this.devBtn.textContent = 'DEV';
+    this.devBtn.title = 'Developer Panel (` / F9)';
+    this.devBtn.addEventListener('click', () => {
+      this.actions.onUnlockAudio();
+      this.toggleDevPanel();
+    });
+
     this.pauseBtn = document.createElement('button');
     this.pauseBtn.type = 'button';
     this.pauseBtn.className = 'icon-btn hidden';
@@ -92,16 +119,31 @@ export class UIManager {
       this.actions.onPause();
     });
 
-    this.topUtility.append(this.audioBtn, this.fsBtn, this.pauseBtn);
+    this.topUtility.append(this.audioBtn, this.fsBtn, this.devBtn, this.pauseBtn);
     this.root.appendChild(this.topUtility);
 
-    // Version badge (auto-injected from package.json via Vite)
+    // Bottom-left clear cache & hard refresh button (main menu only)
+    this.cacheBtn = document.createElement('button');
+    this.cacheBtn.type = 'button';
+    this.cacheBtn.className = 'icon-btn cache-btn';
+    this.cacheBtn.textContent = '↻ CLR CACHE';
+    this.cacheBtn.title = 'Clear Cache & Force Reload';
+    this.cacheBtn.addEventListener('click', () => void this.clearCacheAndReload());
+    this.root.appendChild(this.cacheBtn);
+
+    // Version badge with YYMMDD.HHMM build stamp
     this.versionBadge = document.createElement('div');
     this.versionBadge.className = 'version-badge';
-    this.versionBadge.textContent = `v${__APP_VERSION__} · ${__BUILD_HASH__}`;
+    this.versionBadge.textContent = `v${__APP_VERSION__} · ${__BUILD_TIME__}`;
     this.root.appendChild(this.versionBadge);
 
-    // Toast for fullscreen fallback notice
+    // Floating in-game developer panel
+    this.devDrawer = document.createElement('div');
+    this.devDrawer.className = 'dev-drawer hidden';
+    this.root.appendChild(this.devDrawer);
+    this.renderDevDrawer();
+
+    // Toast for fullscreen / cache fallback notice
     this.toastEl = document.createElement('div');
     this.toastEl.className = 'toast hidden';
     this.root.appendChild(this.toastEl);
@@ -244,8 +286,15 @@ export class UIManager {
     const inGame = screen === 'IN_GAME_HUD';
     this.touchControls.setVisible(inGame);
     this.pauseBtn.classList.toggle('hidden', !inGame);
+    this.devBtn.classList.toggle('hidden', !inGame);
     this.hudStats.classList.toggle('hidden', !inGame);
     this.versionBadge.classList.toggle('hidden', screen !== 'MAIN_MENU');
+    this.cacheBtn.classList.toggle('hidden', screen !== 'MAIN_MENU');
+    if (!inGame) {
+      this.devOpen = false;
+      this.devDrawer.classList.add('hidden');
+      this.devBtn.classList.remove('active');
+    }
   }
 
   public showUpgrades(completedWave: number): void {
@@ -459,6 +508,113 @@ export class UIManager {
       this.showToast('FULLSCREEN UNAVAILABLE');
     }
     this.syncUtilityIcons();
+  }
+
+  public toggleDevPanel(): void {
+    if (this.screen !== 'IN_GAME_HUD') return;
+    this.devOpen = !this.devOpen;
+    this.devBtn.classList.toggle('active', this.devOpen);
+    this.devDrawer.classList.toggle('hidden', !this.devOpen);
+    if (this.devOpen) {
+      this.renderDevDrawer();
+    }
+  }
+
+  private renderDevDrawer(): void {
+    const god = this.actions.dev.isGodMode();
+    this.devDrawer.innerHTML = `
+      <div class="dev-title">DEV CONSOLE</div>
+      <div class="dev-row">
+        <button type="button" class="dev-btn ${god ? 'on' : ''}" data-dev="god">
+          GOD: ${god ? 'ON' : 'OFF'}
+        </button>
+        <button type="button" class="dev-btn" data-dev="refill">REFILL</button>
+      </div>
+      <div class="dev-row">
+        <button type="button" class="dev-btn" data-dev="killall">KILL ALL</button>
+        <button type="button" class="dev-btn" data-dev="upgrade">UPGRADE</button>
+      </div>
+      <div class="dev-sub">JUMP WAVE</div>
+      <div class="dev-row">
+        <button type="button" class="dev-btn" data-dev="w1">W1</button>
+        <button type="button" class="dev-btn" data-dev="w2">W2</button>
+        <button type="button" class="dev-btn" data-dev="w3">W3</button>
+      </div>
+      <div class="dev-sub">JUMP BOSS</div>
+      <div class="dev-row">
+        <button type="button" class="dev-btn" data-dev="b1">SHD</button>
+        <button type="button" class="dev-btn" data-dev="b2">TUR</button>
+        <button type="button" class="dev-btn" data-dev="b3">CORE</button>
+      </div>
+      <div class="dev-sub">QUICK</div>
+      <div class="dev-row">
+        <button type="button" class="dev-btn" data-dev="view">1P/3P</button>
+        <button type="button" class="dev-btn" data-dev="win">WIN</button>
+        <button type="button" class="dev-btn" data-dev="lose">LOSE</button>
+      </div>
+    `;
+
+    this.devDrawer.querySelectorAll('button[data-dev]').forEach((btn) => {
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const act = (btn as HTMLButtonElement).dataset.dev;
+        if (act === 'god') {
+          this.actions.dev.onToggleGodMode();
+          this.renderDevDrawer();
+        } else if (act === 'refill') {
+          this.actions.dev.onRefillAll();
+        } else if (act === 'killall') {
+          this.actions.dev.onKillAll();
+        } else if (act === 'upgrade') {
+          this.toggleDevPanel();
+          this.actions.dev.onTriggerUpgrade();
+        } else if (act === 'w1') {
+          this.actions.dev.onJumpWave(1);
+        } else if (act === 'w2') {
+          this.actions.dev.onJumpWave(2);
+        } else if (act === 'w3') {
+          this.actions.dev.onJumpWave(3);
+        } else if (act === 'b1') {
+          this.actions.dev.onJumpBoss('SHIELD_DOMES');
+        } else if (act === 'b2') {
+          this.actions.dev.onJumpBoss('TURRETS');
+        } else if (act === 'b3') {
+          this.actions.dev.onJumpBoss('REACTOR_CORE');
+        } else if (act === 'view') {
+          this.actions.dev.onToggleView();
+        } else if (act === 'win') {
+          this.actions.dev.onFinish(true);
+        } else if (act === 'lose') {
+          this.actions.dev.onFinish(false);
+        }
+      });
+    });
+  }
+
+  private async clearCacheAndReload(): Promise<void> {
+    this.showToast('CLEARING CACHE...');
+    try {
+      localStorage.removeItem('starward_squadron_settings_v1');
+      localStorage.removeItem('starward_squadron_highscore_v1');
+    } catch {
+      // ignore storage failures
+    }
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch {
+      // ignore cache API failures
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set('v', String(Date.now()));
+    window.location.replace(url.toString());
   }
 
   private showToast(msg: string): void {

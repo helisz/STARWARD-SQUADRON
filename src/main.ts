@@ -36,6 +36,17 @@ const ui = new UIManager(uiRoot, settings, {
     screen = 'IN_GAME_HUD';
     ui.setScreen(screen);
   },
+  dev: {
+    isGodMode: () => sim.isGodMode(),
+    onToggleGodMode: () => sim.setGodMode(!sim.isGodMode()),
+    onRefillAll: () => sim.devRefillAll(),
+    onKillAll: () => sim.devClearCurrentEnemies(),
+    onJumpWave: (w) => sim.devJumpToWave(w),
+    onJumpBoss: (stage) => sim.devJumpToBossStage(stage),
+    onTriggerUpgrade: () => sim.devTriggerUpgrade(),
+    onToggleView: () => sim.devToggleView(),
+    onFinish: (victory) => sim.devFinish(victory),
+  },
 });
 
 const sim = new Simulation(
@@ -126,6 +137,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') {
     audio.unlock();
     toggleMute();
+  }
+  if (e.code === 'Backquote' || e.code === 'F9') {
+    e.preventDefault();
+    ui.toggleDevPanel();
   }
   if (e.code === 'Escape' || e.code === 'KeyP') {
     if (ui.isModalOpen()) {

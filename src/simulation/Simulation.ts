@@ -152,6 +152,8 @@ export class Simulation {
   private upgSpeedMult = 1.0;
   private upgEmpRadius = 85;
   private upgShieldRegen = 1.0;
+  private godMode = false;
+  private currentBank = 0;
 
   private energyPreset: EnergyPreset = 'BAL';
 
@@ -377,6 +379,112 @@ export class Simulation {
     this.shield = Math.min(this.maxShield, this.shield + 40);
     this.missiles = Math.min(this.maxMissiles, this.missiles + 2);
     this.spawnWave(this.wave);
+  }
+
+  public isGodMode(): boolean {
+    return this.godMode;
+  }
+
+  public setGodMode(enabled: boolean): void {
+    this.godMode = enabled;
+    if (enabled) {
+      this.hull = this.maxHull;
+      this.shield = this.maxShield;
+    }
+  }
+
+  public devRefillAll(): void {
+    this.hull = this.maxHull;
+    this.shield = this.maxShield;
+    this.boostEnergy = 1.0;
+    this.missiles = this.maxMissiles;
+    this.heat = 0;
+    this.overheated = false;
+    this.empCooldown = 0;
+    this.rollCooldown = 0;
+    this.bannerText = 'DEV: FULL REFILL';
+    this.bannerTimer = 1.2;
+  }
+
+  public devClearCurrentEnemies(): void {
+    for (const e of this.enemies) {
+      this.space.removeEnemyMesh(e.id);
+    }
+    this.enemies.length = 0;
+    this.bannerText = 'DEV: ENEMIES CLEARED';
+    this.bannerTimer = 1.2;
+  }
+
+  public devJumpToWave(waveNum: number): void {
+    for (const e of this.enemies) {
+      this.space.removeEnemyMesh(e.id);
+    }
+    this.enemies.length = 0;
+    for (const l of this.lasers) l.active = false;
+    for (const m of this.missilePool) m.active = false;
+    this.bossStage = 'NONE';
+    this.bossParts = [];
+    this.bossDefeated = false;
+    this.waitingForUpgrade = false;
+    this.waveClearDelay = 0;
+    this.wave = Math.max(1, Math.min(MAX_WAVES, waveNum));
+    this.spawnWave(this.wave);
+    this.updateHudSnapshot();
+  }
+
+  public devJumpToBossStage(stage: 'SHIELD_DOMES' | 'TURRETS' | 'REACTOR_CORE'): void {
+    for (const e of this.enemies) {
+      this.space.removeEnemyMesh(e.id);
+    }
+    this.enemies.length = 0;
+    for (const l of this.lasers) l.active = false;
+    for (const m of this.missilePool) m.active = false;
+    this.wave = MAX_WAVES;
+    this.waitingForUpgrade = false;
+    this.waveClearDelay = 0;
+    this.bossDefeated = false;
+    this.startCapitalBoss();
+
+    if (stage === 'TURRETS' || stage === 'REACTOR_CORE') {
+      for (const p of this.bossParts) {
+        if (p.kind === 'shield_dome') {
+          p.alive = false;
+          p.hp = 0;
+          p.mesh.visible = false;
+        }
+      }
+      this.bossStage = 'TURRETS';
+      this.bannerText = 'DEV: BOSS TURRETS';
+    }
+    if (stage === 'REACTOR_CORE') {
+      for (const p of this.bossParts) {
+        if (p.kind === 'turret') {
+          p.alive = false;
+          p.hp = 0;
+          p.mesh.visible = false;
+        }
+      }
+      this.bossStage = 'REACTOR_CORE';
+      this.space.capitalRig.reactorCore.visible = true;
+      this.bannerText = 'DEV: BOSS REACTOR';
+    }
+    this.bannerTimer = 1.6;
+    this.updateHudSnapshot();
+  }
+
+  public devTriggerUpgrade(): void {
+    this.audio.updateEngine(false, 0, false);
+    this.waitingForUpgrade = true;
+    this.onRequestUpgrade(this.wave);
+  }
+
+  public devToggleView(): void {
+    this.view = this.view === 'COCKPIT' ? 'CHASE' : 'COCKPIT';
+    this.audio.playViewToggle(this.view === 'CHASE');
+  }
+
+  public devFinish(victory: boolean): void {
+    this.finishRun(victory);
   }
 
   public resetRun(): void {
@@ -1325,6 +1433,7 @@ export class Simulation {
   }
 
   private damagePlayer(amount: number): void {
+    if (this.godMode) return;
     const energy = ENERGY_PRESETS[this.energyPreset];
     const scaled = amount * (this.energyPreset === 'SHD' ? 0.72 : 1.0);
     this.shieldRegenDelay = 2.6 / (energy.shd * this.upgShieldRegen);
@@ -1413,8 +1522,12 @@ export class Simulation {
     this.space.playerRig.root.position.copy(this.playerPos);
     this.space.playerRig.root.quaternion.copy(this.playerQuat);
 
-    const bank = yawInput * 0.38;
-    this.space.playerRig.hullGroup.rotation.z = this.rollTimer > 0 ? this.rollSpinAngle : bank;
+    // +Z points toward the chase camera behind the ship:
+    // positive rotation.z dips the LEFT wing, negative dips the RIGHT wing.
+    const targetBank = -yawInput * 0.44;
+    this.currentBank += (targetBank - this.currentBank) * 0.16;
+    this.space.playerRig.hullGroup.rotation.z =
+      this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank;
 
     // Thruster flame + white inner core flicker
     const flicker = 0.92 + Math.random() * 0.22;
