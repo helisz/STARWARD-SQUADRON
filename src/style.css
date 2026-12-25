@@ -863,10 +863,12 @@ body,
   font-weight: 700;
 }
 
-/* Settings & Controls Modals — unified width with standard .panel */
+/* Settings & Controls Modals — outer chamfer border never scrolls, inner body scrolls cleanly */
 .modal-panel {
-  max-height: 88vh;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  max-height: 86vh;
+  overflow: hidden;
   width: min(440px, 92vw);
 }
 
@@ -874,10 +876,16 @@ body,
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
+  padding-right: 4px;
   text-align: left;
   font-size: 12px;
   font-weight: 600;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 
 .setting-row {
@@ -885,14 +893,17 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 4px 0;
+  padding: 5px 0;
   border-bottom: 1px solid rgba(110, 148, 188, 0.14);
+  flex-shrink: 0;
 }
 
 .setting-row input[type='range'] {
-  width: 136px;
+  width: 142px;
+  height: 24px;
   accent-color: var(--border);
   cursor: pointer;
+  touch-action: pan-x;
 }
 
 .toggle-btn {
@@ -1052,6 +1063,74 @@ body,
   font-size: 11px;
   color: var(--muted);
   line-height: 1.35;
+}
+
+.controls-grid {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 4px;
+}
+
+/* Difficulty Selector in Stage Select */
+.diff-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.diff-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--font-display);
+  padding: 7px 8px;
+  background: rgba(12, 22, 40, 0.88);
+  border: 1px solid var(--border-dim);
+  clip-path: var(--cut-sm);
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.diff-btn strong {
+  font-size: 12px;
+  letter-spacing: 1.4px;
+}
+
+.diff-btn span {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  opacity: 0.82;
+}
+
+.diff-btn.active[data-diff='easy'] {
+  border-color: var(--green);
+  background: rgba(62, 242, 168, 0.16);
+  color: var(--green);
+}
+
+.diff-btn.active[data-diff='normal'] {
+  border-color: var(--border);
+  background: rgba(68, 210, 255, 0.16);
+  color: var(--text);
+}
+
+.diff-btn.active[data-diff='hard'] {
+  border-color: var(--red);
+  background: rgba(255, 71, 90, 0.16);
+  color: var(--red);
+}
+
+/* Clear Xbox Gamepad UI focus highlight */
+.gp-focus {
+  outline: 2px solid #ffe066 !important;
+  outline-offset: 2px;
+  filter: brightness(1.18) !important;
 }
 
 /* 3-Tab Flight Controls Switcher */

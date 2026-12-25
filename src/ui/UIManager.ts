@@ -1,5 +1,6 @@
 import {
   UPGRADE_POOL,
+  type Difficulty,
   type GameScreen,
   type GameSettings,
   type HudSnapshot,
@@ -29,7 +30,7 @@ export interface UIActions {
   onPause: () => void;
   onMainMenu: () => void;
   onToggleMute: () => void;
-  onSettingsChange: (next: GameSettings) => void;
+  onSettingsChange: (next: GameSettings, skipSettingsRender?: boolean) => void;
   onUnlockAudio: () => void;
   onUiClick: () => void;
   onPickUpgrade: (id: UpgradeId) => void;
@@ -58,6 +59,7 @@ export class UIManager {
   private readonly hudStats: HTMLDivElement;
   private readonly controlHintsEl: HTMLDivElement;
   private activeCtrlTab: 'TOUCH' | 'GAMEPAD' | 'KEYBOARD' = 'TOUCH';
+  private gpFocusIdx = 0;
   private readonly toastEl: HTMLDivElement;
   private readonly devDrawer: HTMLDivElement;
 
@@ -79,12 +81,10 @@ export class UIManager {
     this.settings = { ...settings };
     this.actions = actions;
 
-    // Touch / Xbox Gamepad controls layer (active during IN_GAME_HUD)
+    // Touch / Xbox Gamepad controls layer (manual switch in Settings, no toast spam)
     this.touchControls = new TouchControls();
     this.touchControls.setInputMode(this.settings.inputMode);
-    this.touchControls.setDeviceChangeListener((device) => {
-      if (device === 'gamepad') this.showToast('XBOX GAMEPAD ACTIVE');
-      else if (device === 'touch') this.showToast('TOUCH CONTROLS ACTIVE');
+    this.touchControls.setDeviceChangeListener(() => {
       this.syncControlHints();
     });
     this.root.appendChild(this.touchControls.element);
@@ -216,7 +216,7 @@ export class UIManager {
     });
     this.root.appendChild(this.mainMenuEl);
 
-    // STAGE_SELECT screen (Operation 01 open, future operations locked)
+    // STAGE_SELECT screen (Operation 01 open, future operations locked) + Difficulty selector
     this.stageSelectEl = document.createElement('div');
     this.stageSelectEl.className = 'overlay-screen hidden';
     this.stageSelectEl.innerHTML = `
@@ -227,6 +227,20 @@ export class UIManager {
             <h2 class="panel-title">SELECT OPERATION</h2>
           </div>
           <button type="button" class="icon-btn" data-stage-action="back">← BACK</button>
+        </div>
+        <div class="diff-bar">
+          <button type="button" class="diff-btn ${this.settings.difficulty === 'easy' ? 'active' : ''}" data-diff="easy">
+            <strong>EASY</strong>
+            <span>-50% DMG</span>
+          </button>
+          <button type="button" class="diff-btn ${this.settings.difficulty === 'normal' ? 'active' : ''}" data-diff="normal">
+            <strong>NORMAL</strong>
+            <span>STANDARD</span>
+          </button>
+          <button type="button" class="diff-btn ${this.settings.difficulty === 'hard' ? 'active' : ''}" data-diff="hard">
+            <strong>HARD</strong>
+            <span>+35% DMG</span>
+          </button>
         </div>
         <div class="stage-grid">
           <button type="button" class="stage-card unlocked" data-stage="1">
@@ -285,6 +299,18 @@ export class UIManager {
     `;
     this.stageSelectEl.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
+      const diffBtn = target.closest('button[data-diff]') as HTMLButtonElement | null;
+      if (diffBtn) {
+        this.actions.onUnlockAudio();
+        this.actions.onUiClick();
+        const nextDiff = diffBtn.dataset.diff as Difficulty;
+        this.settings.difficulty = nextDiff;
+        this.stageSelectEl.querySelectorAll('button[data-diff]').forEach((el) => {
+          el.classList.toggle('active', (el as HTMLButtonElement).dataset.diff === nextDiff);
+        });
+        this.actions.onSettingsChange({ ...this.settings }, true);
+        return;
+      }
       const backBtn = target.closest('[data-stage-action="back"]');
       if (backBtn) {
         this.actions.onUnlockAudio();
@@ -377,13 +403,114 @@ export class UIManager {
     this.bootPctEl.textContent = `${pct}%`;
   }
 
-  public updateSettings(settings: GameSettings): void {
+  public updateSettings(settings: GameSettings, skipSettingsRender = false): void {
     this.settings = { ...settings };
     this.touchControls.setInputMode(this.settings.inputMode);
     document.documentElement.style.setProperty('--ui-scale', String(this.settings.uiScale));
+    this.stageSelectEl.querySelectorAll('button[data-diff]').forEach((el) => {
+      el.classList.toggle(
+        'active',
+        (el as HTMLButtonElement).dataset.diff === this.settings.difficulty,
+      );
+    });
     this.syncControlHints();
     this.syncUtilityIcons();
-    this.renderSettingsModal();
+    if (!skipSettingsRender) {
+      this.renderSettingsModal();
+    }
+  }
+
+  public pollGamepadUI(): void {
+    // Only navigate UI when NOT actively flying
+    if (this.screen === 'IN_GAME_HUD' && this.modalOpen === 'NONE') {
+      this.clearGamepadFocus();
+      return;
+    }
+    const nav = this.touchControls.pollMenuInput();
+    const container = this.getActiveUiContainer();
+    if (!container) return;
+
+    // LB / RB tab switch inside CONTROLS modal
+    if (this.modalOpen === 'CONTROLS' && nav.tabDelta !== 0) {
+      const order: ('TOUCH' | 'GAMEPAD' | 'KEYBOARD')[] = ['TOUCH', 'GAMEPAD', 'KEYBOARD'];
+      const cur = order.indexOf(this.activeCtrlTab);
+      this.activeCtrlTab = order[(cur + nav.tabDelta + 3) % 3];
+      this.actions.onUiClick();
+      this.renderControlsModal();
+      this.gpFocusIdx = 0;
+    }
+
+    // Back button (B) closes modals or goes back to main menu / resumes game
+    if (nav.back) {
+      this.actions.onUiClick();
+      if (this.modalOpen !== 'NONE') {
+        this.openModal('NONE');
+      } else if (this.screen === 'STAGE_SELECT') {
+        this.actions.onMainMenu();
+      } else if (this.screen === 'PAUSE_MENU') {
+        this.actions.onResume();
+      }
+      return;
+    }
+
+    const focusables = Array.from(
+      container.querySelectorAll<HTMLElement>(
+        'button:not(.hidden):not([disabled]), input[type="range"]',
+      ),
+    ).filter((el) => el.offsetParent !== null);
+
+    if (focusables.length === 0) return;
+
+    const currentEl = focusables[Math.min(this.gpFocusIdx, focusables.length - 1)];
+
+    // If a range slider is focused, D-Pad Left/Right adjusts its value smoothly
+    if (currentEl instanceof HTMLInputElement && currentEl.type === 'range' && nav.moveX !== 0) {
+      const step = Math.max(1, Math.round((Number(currentEl.max) - Number(currentEl.min)) / 20));
+      const nextVal = Math.max(
+        Number(currentEl.min),
+        Math.min(Number(currentEl.max), Number(currentEl.value) + nav.moveX * step),
+      );
+      currentEl.value = String(nextVal);
+      currentEl.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+
+    if (nav.moveY !== 0 || nav.moveX !== 0) {
+      const delta = nav.moveY !== 0 ? nav.moveY : nav.moveX;
+      this.gpFocusIdx = (this.gpFocusIdx + delta + focusables.length) % focusables.length;
+      const target = focusables[this.gpFocusIdx];
+      this.applyGamepadFocus(target);
+      target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      this.actions.onUiClick();
+    } else if (this.touchControls.isGamepadConnected()) {
+      this.applyGamepadFocus(currentEl);
+    }
+
+    if (nav.confirm) {
+      if (currentEl instanceof HTMLButtonElement) {
+        currentEl.click();
+      }
+    }
+  }
+
+  private getActiveUiContainer(): HTMLElement | null {
+    if (this.modalOpen === 'SETTINGS') return this.settingsModal;
+    if (this.modalOpen === 'CONTROLS') return this.controlsModal;
+    if (this.screen === 'MAIN_MENU') return this.mainMenuEl;
+    if (this.screen === 'STAGE_SELECT') return this.stageSelectEl;
+    if (this.screen === 'PAUSE_MENU') return this.pauseMenuEl;
+    if (this.screen === 'UPGRADE') return this.upgradeEl;
+    if (this.screen === 'RESULT') return this.resultEl;
+    return null;
+  }
+
+  private clearGamepadFocus(): void {
+    this.root.querySelectorAll('.gp-focus').forEach((el) => el.classList.remove('gp-focus'));
+  }
+
+  private applyGamepadFocus(el: HTMLElement): void {
+    this.clearGamepadFocus();
+    el.classList.add('gp-focus');
   }
 
   private renderControlsModal(): void {
@@ -471,16 +598,11 @@ export class UIManager {
 
   private syncControlHints(): void {
     const dev = this.touchControls.getActiveDevice();
-    const show = this.screen === 'IN_GAME_HUD' && (dev === 'gamepad' || dev === 'keyboard');
+    const show = this.screen === 'IN_GAME_HUD' && dev === 'gamepad';
     this.controlHintsEl.classList.toggle('hidden', !show);
     if (!show) return;
-    if (dev === 'gamepad') {
-      this.controlHintsEl.textContent =
-        'LS STEER · L3/Y VIEW · RS THR · RT FIRE · RB MSL · LT BST · LB DRF · A ROLL · X EMP · D-PAD PWR';
-    } else {
-      this.controlHintsEl.textContent =
-        'WASD STEER · E/Q THR · SPACE FIRE · F MSL · SHIFT BST · X DRF · R ROLL · G EMP · V VIEW · 1-4 PWR';
-    }
+    this.controlHintsEl.textContent =
+      'LS STEER · L3/Y VIEW · RS THR · RT FIRE · RB MSL · LT BST · LB DRF · A ROLL · X EMP · D-PAD PWR';
   }
 
   public setScreen(screen: GameScreen): void {
@@ -701,6 +823,8 @@ export class UIManager {
   }
 
   private renderSettingsModal(): void {
+    const prevList = this.settingsModal.querySelector('.settings-list') as HTMLElement | null;
+    const savedScroll = prevList ? prevList.scrollTop : 0;
     const s = this.settings;
     this.settingsModal.innerHTML = `
       <div class="panel modal-panel">
@@ -785,44 +909,49 @@ export class UIManager {
       </div>
     `;
 
+    const newList = this.settingsModal.querySelector('.settings-list') as HTMLElement | null;
+    if (newList && savedScroll > 0) {
+      newList.scrollTop = savedScroll;
+    }
+
     this.settingsModal.querySelector('[data-key="volume"]')?.addEventListener('input', (e) => {
       const val = Number((e.target as HTMLInputElement).value) / 100;
       this.settings.volume = val;
-      this.actions.onSettingsChange({ ...this.settings });
       const label = (e.target as HTMLElement).previousElementSibling;
       if (label) label.textContent = `VOLUME (${Math.round(val * 100)}%)`;
+      this.actions.onSettingsChange({ ...this.settings }, true);
     });
 
     this.settingsModal.querySelector('[data-key="brightness"]')?.addEventListener('input', (e) => {
       const val = Number((e.target as HTMLInputElement).value) / 100;
       this.settings.brightness = val;
-      this.actions.onSettingsChange({ ...this.settings });
       const label = (e.target as HTMLElement).previousElementSibling;
       if (label) label.textContent = `BRIGHTNESS (${Math.round(val * 100)}%)`;
+      this.actions.onSettingsChange({ ...this.settings }, true);
     });
 
     this.settingsModal.querySelector('[data-key="fov"]')?.addEventListener('input', (e) => {
       const val = Number((e.target as HTMLInputElement).value);
       this.settings.fov = val;
-      this.actions.onSettingsChange({ ...this.settings });
       const label = (e.target as HTMLElement).previousElementSibling;
       if (label) label.textContent = `FOV (${Math.round(val)}°)`;
+      this.actions.onSettingsChange({ ...this.settings }, true);
     });
 
     this.settingsModal.querySelector('[data-key="uiScale"]')?.addEventListener('input', (e) => {
       const val = Number((e.target as HTMLInputElement).value) / 100;
       this.settings.uiScale = Number(val.toFixed(2));
-      this.actions.onSettingsChange({ ...this.settings });
       const label = (e.target as HTMLElement).previousElementSibling;
       if (label) label.textContent = `UI SCALE (${Math.round(val * 100)}%)`;
+      this.actions.onSettingsChange({ ...this.settings }, true);
     });
 
     this.settingsModal.querySelector('[data-key="sensitivity"]')?.addEventListener('input', (e) => {
       const val = Number((e.target as HTMLInputElement).value) / 100;
       this.settings.sensitivity = val;
-      this.actions.onSettingsChange({ ...this.settings });
       const label = (e.target as HTMLElement).previousElementSibling;
       if (label) label.textContent = `SENSITIVITY (${val.toFixed(1)})`;
+      this.actions.onSettingsChange({ ...this.settings }, true);
     });
 
     this.settingsModal.querySelectorAll('button[data-toggle]').forEach((btn) => {
@@ -844,18 +973,12 @@ export class UIManager {
         if (key === 'fog') this.settings.fog = !this.settings.fog;
         if (key === 'invertY') this.settings.invertY = !this.settings.invertY;
         if (key === 'inputMode') {
-          this.settings.inputMode =
-            this.settings.inputMode === 'auto'
-              ? 'gamepad'
-              : this.settings.inputMode === 'gamepad'
-                ? 'touch'
-                : 'auto';
+          this.settings.inputMode = this.settings.inputMode === 'touch' ? 'gamepad' : 'touch';
         }
         if (key === 'autoChaseOnRoll') {
           this.settings.autoChaseOnRoll = !this.settings.autoChaseOnRoll;
         }
-        this.actions.onSettingsChange({ ...this.settings });
-        this.renderSettingsModal();
+        this.actions.onSettingsChange({ ...this.settings }, false);
       });
     });
 

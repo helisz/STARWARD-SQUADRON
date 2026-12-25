@@ -36,12 +36,15 @@ export class TouchControls {
   // Keyboard fallback states
   private readonly keys = new Set<string>();
 
-  // Xbox standard gamepad state
-  private inputMode: InputMode = 'auto';
-  private activeDevice: 'touch' | 'gamepad' | 'keyboard' = 'touch';
+  // Xbox standard gamepad state (manual mode in Settings, no auto-switch)
+  private inputMode: InputMode = 'touch';
+  private activeDevice: 'touch' | 'gamepad' = 'touch';
   private prevButtons: boolean[] = [];
+  private prevMenuBtns: boolean[] = [];
+  private prevMenuAxisX = 0;
+  private prevMenuAxisY = 0;
   private pausePressed = false;
-  private onDeviceChange: ((device: 'touch' | 'gamepad' | 'keyboard') => void) | null = null;
+  private onDeviceChange: ((device: 'touch' | 'gamepad') => void) | null = null;
 
   // Dynamic UI refs
   private readonly mslBtn: HTMLButtonElement;
@@ -149,29 +152,20 @@ export class TouchControls {
     // Keyboard fallback
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
-
-    // Auto-switch listeners for Xbox gamepad & touch
-    window.addEventListener('gamepadconnected', this.onGamepadConnected);
-    window.addEventListener('gamepaddisconnected', this.onGamepadDisconnected);
-    window.addEventListener('pointerdown', this.onAnyPointerDown, { passive: true });
   }
 
-  public setDeviceChangeListener(cb: (device: 'touch' | 'gamepad' | 'keyboard') => void): void {
+  public setDeviceChangeListener(cb: (device: 'touch' | 'gamepad') => void): void {
     this.onDeviceChange = cb;
   }
 
   public setInputMode(mode: InputMode): void {
     this.inputMode = mode;
-    if (mode === 'touch') {
-      this.setActiveDevice('touch', false);
-    } else if (mode === 'gamepad') {
-      this.setActiveDevice('gamepad', false);
-    } else {
-      this.setActiveDevice(this.findGamepad() ? 'gamepad' : 'touch', false);
-    }
+    this.activeDevice = mode;
+    this.element.classList.toggle('gamepad-active', mode === 'gamepad');
+    this.onDeviceChange?.(mode);
   }
 
-  public getActiveDevice(): 'touch' | 'gamepad' | 'keyboard' {
+  public getActiveDevice(): 'touch' | 'gamepad' {
     return this.activeDevice;
   }
 
@@ -179,29 +173,62 @@ export class TouchControls {
     return this.findGamepad() !== null;
   }
 
+  public pollMenuInput(): {
+    moveX: number;
+    moveY: number;
+    confirm: boolean;
+    back: boolean;
+    tabDelta: number;
+  } {
+    const gp = this.findGamepad();
+    if (!gp) {
+      this.prevMenuBtns = [];
+      this.prevMenuAxisX = 0;
+      this.prevMenuAxisY = 0;
+      return { moveX: 0, moveY: 0, confirm: false, back: false, tabDelta: 0 };
+    }
+    const b = (i: number) => Boolean(gp.buttons[i]?.pressed);
+    const tap = (i: number) => b(i) && !this.prevMenuBtns[i];
+
+    const axX = gp.axes[0] ?? 0;
+    const axY = gp.axes[1] ?? 0;
+    const stickX = Math.abs(axX) > 0.55 ? Math.sign(axX) : 0;
+    const stickY = Math.abs(axY) > 0.55 ? Math.sign(axY) : 0;
+
+    let moveX = 0;
+    let moveY = 0;
+    if (tap(14)) moveX = -1;
+    else if (tap(15)) moveX = 1;
+    else if (stickX !== 0 && stickX !== this.prevMenuAxisX) moveX = stickX;
+
+    if (tap(12)) moveY = -1;
+    else if (tap(13)) moveY = 1;
+    else if (stickY !== 0 && stickY !== this.prevMenuAxisY) moveY = stickY;
+
+    const confirm = tap(0); // A
+    const back = tap(1); // B
+    const tabDelta = tap(4) ? -1 : tap(5) ? 1 : 0; // LB / RB
+
+    this.prevMenuBtns = gp.buttons.map((btn) => btn.pressed);
+    this.prevMenuAxisX = stickX;
+    this.prevMenuAxisY = stickY;
+
+    return { moveX, moveY, confirm, back, tabDelta };
+  }
+
   public consumePausePressed(): boolean {
     const gp = this.findGamepad();
-    if (gp && this.inputMode !== 'touch') {
+    if (gp) {
       const pressed = Boolean(gp.buttons[9]?.pressed);
       const wasPressed = Boolean(this.prevButtons[9]);
       if (pressed && !wasPressed) {
         this.pausePressed = true;
       }
-      // Keep pause edge synced even while paused
       this.prevButtons[9] = pressed;
     }
     const out = this.pausePressed;
     this.pausePressed = false;
     return out;
-  }
-
-  private setActiveDevice(device: 'touch' | 'gamepad' | 'keyboard', notify: boolean): void {
-    const changed = this.activeDevice !== device;
-    this.activeDevice = device;
-    this.element.classList.toggle('gamepad-active', device === 'gamepad' || device === 'keyboard');
-    if (changed && notify) {
-      this.onDeviceChange?.(device);
-    }
   }
 
   private findGamepad(): Gamepad | null {
@@ -213,24 +240,6 @@ export class TouchControls {
     }
     return null;
   }
-
-  private readonly onGamepadConnected = (): void => {
-    if (this.inputMode === 'auto') {
-      this.setActiveDevice('gamepad', true);
-    }
-  };
-
-  private readonly onGamepadDisconnected = (): void => {
-    if (this.inputMode === 'auto' && !this.findGamepad()) {
-      this.setActiveDevice('touch', true);
-    }
-  };
-
-  private readonly onAnyPointerDown = (e: PointerEvent): void => {
-    if (this.inputMode === 'auto' && e.pointerType === 'touch' && this.activeDevice !== 'touch') {
-      this.setActiveDevice('touch', true);
-    }
-  };
 
   public setVisible(visible: boolean): void {
     this.element.classList.toggle('hidden', !visible);
@@ -309,18 +318,6 @@ export class TouchControls {
       if (tapped(15)) this.input.energySelect = 'WPN';
       if (tapped(13)) this.input.energySelect = 'SHD';
       if (tapped(14)) this.input.energySelect = 'ENG';
-
-      const anyActivity =
-        Math.abs(gpYaw) > 0 ||
-        Math.abs(gpPitch) > 0 ||
-        Math.abs(gpThr) > 0 ||
-        gpFire ||
-        gpBoost ||
-        gpDrift ||
-        gp.buttons.some((b) => b.pressed);
-      if (this.inputMode === 'auto' && anyActivity && this.activeDevice !== 'gamepad') {
-        this.setActiveDevice('gamepad', true);
-      }
 
       this.prevButtons = gp.buttons.map((b) => b.pressed);
     } else if (this.prevButtons.length > 0) {
@@ -468,15 +465,6 @@ export class TouchControls {
     }
     if (e.repeat) return;
     this.keys.add(e.code);
-    if (
-      this.inputMode === 'auto' &&
-      this.activeDevice !== 'keyboard' &&
-      ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(
-        e.code,
-      )
-    ) {
-      this.setActiveDevice('keyboard', false);
-    }
 
     if (e.code === 'KeyV' || e.code === 'KeyC') this.input.viewTogglePressed = true;
     if (e.code === 'KeyF') this.input.missilePressed = true;

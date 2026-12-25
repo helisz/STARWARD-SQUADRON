@@ -13,7 +13,9 @@ export type EnergyPreset = 'BAL' | 'WPN' | 'SHD' | 'ENG';
 
 export type ResolutionTier = 'native' | '1080p' | '720p';
 
-export type InputMode = 'auto' | 'touch' | 'gamepad';
+export type InputMode = 'touch' | 'gamepad';
+
+export type Difficulty = 'easy' | 'normal' | 'hard';
 
 export type UpgradeId =
   | 'rapid_blaster'
@@ -78,6 +80,7 @@ export interface GameSettings {
   invertY: boolean;
   autoChaseOnRoll: boolean;
   inputMode: InputMode;
+  difficulty: Difficulty;
   uiScale: number; // 0.75..1.25 (default 1.0)
 }
 

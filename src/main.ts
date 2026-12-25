@@ -59,7 +59,7 @@ const ui = new UIManager(uiRoot, settings, {
   onPause: () => pauseGame(),
   onMainMenu: () => returnToMenu(),
   onToggleMute: () => toggleMute(),
-  onSettingsChange: (next) => applySettings(next),
+  onSettingsChange: (next, skipSettingsRender) => applySettings(next, skipSettingsRender),
   onPickUpgrade: (id) => {
     audio.playUiClick();
     sim.applyUpgrade(id);
@@ -109,7 +109,7 @@ function resizeAll(): void {
   sim.camera.updateProjectionMatrix();
 }
 
-function applySettings(next: GameSettings): void {
+function applySettings(next: GameSettings, skipSettingsRender = false): void {
   settings = { ...next };
   saveSettings(settings);
   audio.setMuted(settings.muted);
@@ -121,7 +121,7 @@ function applySettings(next: GameSettings): void {
   space.setDustVisible(settings.dust);
   space.setFogEnabled(settings.fog);
   sim.updateSettings(settings);
-  ui.updateSettings(settings);
+  ui.updateSettings(settings, skipSettingsRender);
 }
 
 function toggleMute(): void {
@@ -264,6 +264,8 @@ function loop(now: number): void {
     if (screen === 'IN_GAME_HUD') pauseGame();
     else if (screen === 'PAUSE_MENU') resumeGame();
   }
+
+  ui.pollGamepadUI();
 
   if (screen === 'MAIN_MENU' || screen === 'STAGE_SELECT' || screen === 'BOOT') {
     sim.stepMenuAttract(dt);

@@ -16,7 +16,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   sensitivity: 1.0,
   invertY: false,
   autoChaseOnRoll: false,
-  inputMode: 'auto',
+  inputMode: 'touch',
+  difficulty: 'normal',
   uiScale: 1.0,
 };
 
@@ -60,11 +61,15 @@ export function loadSettings(): GameSettings {
           ? parsed.autoChaseOnRoll
           : DEFAULT_SETTINGS.autoChaseOnRoll,
       inputMode:
-        parsed.inputMode === 'auto' ||
-        parsed.inputMode === 'touch' ||
-        parsed.inputMode === 'gamepad'
+        parsed.inputMode === 'touch' || parsed.inputMode === 'gamepad'
           ? parsed.inputMode
           : DEFAULT_SETTINGS.inputMode,
+      difficulty:
+        parsed.difficulty === 'easy' ||
+        parsed.difficulty === 'normal' ||
+        parsed.difficulty === 'hard'
+          ? parsed.difficulty
+          : DEFAULT_SETTINGS.difficulty,
       uiScale:
         typeof parsed.uiScale === 'number'
           ? Math.max(0.75, Math.min(1.25, Number(parsed.uiScale.toFixed(2))))

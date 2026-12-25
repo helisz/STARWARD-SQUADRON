@@ -2004,7 +2004,13 @@ export class Simulation {
   private damagePlayer(amount: number): void {
     if (this.godMode) return;
     const energy = ENERGY_PRESETS[this.energyPreset];
-    const scaled = amount * (this.energyPreset === 'SHD' ? 0.72 : 1.0);
+    const diffMult =
+      this.settings.difficulty === 'easy'
+        ? 0.5
+        : this.settings.difficulty === 'hard'
+          ? 1.35
+          : 1.0;
+    const scaled = amount * diffMult * (this.energyPreset === 'SHD' ? 0.72 : 1.0);
     this.shieldRegenDelay = 2.6 / (energy.shd * this.upgShieldRegen);
 
     if (this.shield > 0) {
