@@ -78,9 +78,9 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
     color: 0xffc857,
     gradientMap: textures.toonGradient,
   });
-  const flameOuterMat = new THREE.MeshBasicMaterial({ color: 0x38e8ff });
-  const flameCoreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const flashMat = new THREE.MeshBasicMaterial({ color: 0xfff7b8 });
+  const flameOuterMat = new THREE.MeshBasicMaterial({ color: 0xff5a22 });
+  const flameCoreMat = new THREE.MeshBasicMaterial({ color: 0xfff2c2 });
+  const flashMat = new THREE.MeshBasicMaterial({ color: 0xff7b42 });
 
   // Sleek tapered nose cone (faceted octagonal fuselage pointing toward -Z)
   const noseGeo = new THREE.CylinderGeometry(0.18, 0.62, 4.4, 8);

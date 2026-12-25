@@ -446,14 +446,22 @@ export class HudRenderer {
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = '#38d2ff';
+    ctx.strokeStyle = '#38e8d8';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(56, 210, 255, 0.35)';
+    // 3D wireframe sphere latitude & longitude grid lines (matching reference radar sphere)
+    ctx.strokeStyle = 'rgba(56, 232, 216, 0.34)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.52, 0, Math.PI * 2);
+    // Longitude ellipses
+    ctx.ellipse(cx, cy, r * 0.36, r, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, r * 0.72, r, 0, 0, Math.PI * 2);
+    // Latitude ellipses
+    ctx.ellipse(cx, cy, r, r * 0.32, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy - r * 0.48, r * 0.87, r * 0.16, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + r * 0.48, r * 0.87, r * 0.16, 0, 0, Math.PI * 2);
+    // Cross axes
     ctx.moveTo(cx - r, cy);
     ctx.lineTo(cx + r, cy);
     ctx.moveTo(cx, cy - r);

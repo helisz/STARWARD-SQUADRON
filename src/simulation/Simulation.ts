@@ -210,8 +210,8 @@ export class Simulation {
   private readonly axisX = new THREE.Vector3(1, 0, 0);
   private readonly axisY = new THREE.Vector3(0, 1, 0);
 
-  private readonly colorLaserPlayer = new THREE.Color(0x38ff8c);
-  private readonly colorLaserEnemy = new THREE.Color(0xff384d);
+  private readonly colorLaserPlayer = new THREE.Color(0xff4232);
+  private readonly colorLaserEnemy = new THREE.Color(0x38ff72);
   private readonly colorExpWhite = new THREE.Color(0xffffff);
   private readonly colorExpOrange = new THREE.Color(0xff8c24);
   private readonly colorExpDark = new THREE.Color(0x3a3e47);

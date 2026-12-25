@@ -166,6 +166,29 @@ export class SpaceScene {
     sunHalo.position.copy(sunCore.position);
     this.scene.add(sunHalo);
 
+    // Distant majestic spiral galaxy planes anchored deep in the sky dome
+    const galaxyMat = new THREE.MeshBasicMaterial({
+      map: this.textures.spiralGalaxy,
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+    });
+
+    const galaxyA = new THREE.Mesh(new THREE.PlaneGeometry(540, 540), galaxyMat);
+    galaxyA.position.set(280, 210, -1080);
+    galaxyA.lookAt(0, 0, 0);
+    galaxyA.rotateZ(0.32);
+    this.scene.add(galaxyA);
+
+    const galaxyB = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), galaxyMat);
+    galaxyB.position.set(-760, -140, 620);
+    galaxyB.lookAt(0, 0, 0);
+    galaxyB.rotateZ(-0.55);
+    this.scene.add(galaxyB);
+
     // Brighter, high-readability lighting (keeps hulls crisp on all sides)
     this.hemiLight = new THREE.HemisphereLight(0xb8d4ff, 0x453566, 1.35);
     this.scene.add(this.hemiLight);
