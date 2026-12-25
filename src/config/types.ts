@@ -148,6 +148,7 @@ export interface HudSnapshot {
   lockProgress: number;
   incomingMissile: boolean;
   incomingMissileAngle: number; // radians from screen center
+  incomingMissileDist: number; // distance in meters to closest incoming missile
   bossStage: BossStage;
   bossHpRatio: number; // 0..1 current stage HP
   bossLabel: string;

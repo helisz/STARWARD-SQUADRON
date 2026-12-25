@@ -338,6 +338,7 @@ export class Simulation {
       lockProgress: 0,
       incomingMissile: false,
       incomingMissileAngle: 0,
+      incomingMissileDist: 9999,
       bossStage: 'NONE',
       bossHpRatio: 0,
       bossLabel: '',

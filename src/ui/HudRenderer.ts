@@ -131,29 +131,49 @@ export class HudRenderer {
 
   private drawIncomingWarning(snap: HudSnapshot): void {
     const ctx = this.ctx;
-    const cx = this.width * 0.5;
-    const cy = this.height * 0.5;
-    const blink = Math.floor(performance.now() / 120) % 2 === 0;
+    const cx = Math.round(this.width * snap.reticleX);
+    const cy = Math.round(this.height * snap.reticleY);
+    const now = performance.now();
+    const dist = snap.incomingMissileDist;
 
-    // Alert badge
+    // 3 proximity tiers:
+    // - Far (> 150m): steady crisp white
+    // - Mid (75m..150m): orange, moderate blink
+    // - Critical (<= 75m): red, very fast blink (ROLL now triggers DODGE!)
+    let color = '#ffffff';
+    let visible = true;
+    if (dist <= 75) {
+      color = '#ff384d';
+      visible = Math.floor(now / 70) % 2 === 0;
+    } else if (dist <= 150) {
+      color = '#ff9f43';
+      visible = Math.floor(now / 210) % 2 === 0;
+    }
+
+    const textY = cy - 46;
+    const arrowY = cy - 28;
+
     ctx.save();
-    ctx.font = 'bold 10px "Press Start 2P", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = blink ? '#ff384d' : '#ffdd57';
-    ctx.fillText('! MISSILE !', cx, cy + 54);
+    if (visible) {
+      ctx.font = 'bold 9px "Silkscreen", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#040a16';
+      ctx.fillText('[MISSILE]', cx + 1, textY + 1);
+      ctx.fillStyle = color;
+      ctx.fillText('[MISSILE]', cx, textY);
+    }
 
-    // Directional chevron pointing toward threat
-    const r = 64;
-    const ax = cx + Math.cos(snap.incomingMissileAngle) * r;
-    const ay = cy + Math.sin(snap.incomingMissileAngle) * r;
-    ctx.translate(ax, ay);
-    ctx.rotate(snap.incomingMissileAngle);
-    ctx.fillStyle = blink ? '#ff384d' : '#ff9f43';
+    // 8-way quantized small directional arrow directly under [MISSILE]
+    const snappedAngle = Math.round(snap.incomingMissileAngle / (Math.PI / 4)) * (Math.PI / 4);
+    ctx.translate(cx, arrowY);
+    ctx.rotate(snappedAngle);
+    ctx.fillStyle = visible ? color : 'rgba(255, 56, 77, 0.35)';
     ctx.beginPath();
-    ctx.moveTo(10, 0);
-    ctx.lineTo(-6, -7);
-    ctx.lineTo(-3, 0);
-    ctx.lineTo(-6, 7);
+    ctx.moveTo(7, 0);
+    ctx.lineTo(-4, -5);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(-4, 5);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -297,23 +317,7 @@ export class HudRenderer {
     const cx = Math.round(this.width * snap.reticleX);
     const cy = Math.round(this.height * snap.reticleY);
 
-    ctx.strokeStyle = snap.overheated ? '#ff4d5e' : '#52ff9b';
-    ctx.lineWidth = 2;
-
-    ctx.beginPath();
-    ctx.moveTo(cx - 14, cy);
-    ctx.lineTo(cx - 6, cy);
-    ctx.moveTo(cx + 6, cy);
-    ctx.lineTo(cx + 14, cy);
-    ctx.moveTo(cx, cy - 12);
-    ctx.lineTo(cx, cy - 5);
-    ctx.moveTo(cx, cy + 5);
-    ctx.lineTo(cx, cy + 12);
-    ctx.stroke();
-
-    ctx.fillStyle = snap.lockTargetId !== null ? '#ffdd57' : '#ffffff';
-    ctx.fillRect(cx - 1, cy - 1, 2, 2);
-
+    // Hit / kill marker X feedback
     if (snap.hitMarkerTimer > 0 || snap.killMarkerTimer > 0) {
       ctx.strokeStyle = snap.killMarkerTimer > 0 ? '#ff4d5e' : '#ffffff';
       ctx.lineWidth = 2;
