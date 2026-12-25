@@ -1,0 +1,72 @@
+import type { GameSettings } from './types';
+
+const SETTINGS_KEY = 'starward_squadron_settings_v1';
+const HIGH_SCORE_KEY = 'starward_squadron_highscore_v1';
+
+export const DEFAULT_SETTINGS: GameSettings = {
+  muted: false,
+  volume: 0.7,
+  resolution: '360p',
+  dither: true,
+  sensitivity: 1.0,
+  invertY: false,
+  autoChaseOnRoll: false,
+};
+
+export function loadSettings(): GameSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<GameSettings>;
+    return {
+      muted: typeof parsed.muted === 'boolean' ? parsed.muted : DEFAULT_SETTINGS.muted,
+      volume:
+        typeof parsed.volume === 'number'
+          ? Math.max(0, Math.min(1, parsed.volume))
+          : DEFAULT_SETTINGS.volume,
+      resolution:
+        parsed.resolution === '270p' || parsed.resolution === '360p'
+          ? parsed.resolution
+          : DEFAULT_SETTINGS.resolution,
+      dither: typeof parsed.dither === 'boolean' ? parsed.dither : DEFAULT_SETTINGS.dither,
+      sensitivity:
+        typeof parsed.sensitivity === 'number'
+          ? Math.max(0.4, Math.min(2.0, parsed.sensitivity))
+          : DEFAULT_SETTINGS.sensitivity,
+      invertY: typeof parsed.invertY === 'boolean' ? parsed.invertY : DEFAULT_SETTINGS.invertY,
+      autoChaseOnRoll:
+        typeof parsed.autoChaseOnRoll === 'boolean'
+          ? parsed.autoChaseOnRoll
+          : DEFAULT_SETTINGS.autoChaseOnRoll,
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function saveSettings(settings: GameSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage errors (private mode / quota)
+  }
+}
+
+export function loadHighScore(): number {
+  try {
+    const raw = localStorage.getItem(HIGH_SCORE_KEY);
+    if (!raw) return 0;
+    const val = Number.parseInt(raw, 10);
+    return Number.isFinite(val) && val > 0 ? val : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveHighScore(score: number): void {
+  try {
+    localStorage.setItem(HIGH_SCORE_KEY, String(Math.max(0, Math.floor(score))));
+  } catch {
+    // Ignore storage errors
+  }
+}

@@ -1,0 +1,422 @@
+import type { GameScreen, GameSettings, HudSnapshot, ResultData } from '../config/types';
+import { TouchControls } from './TouchControls';
+
+export interface UIActions {
+  onPlay: () => void;
+  onResume: () => void;
+  onRestart: () => void;
+  onPause: () => void;
+  onMainMenu: () => void;
+  onToggleMute: () => void;
+  onSettingsChange: (next: GameSettings) => void;
+  onUnlockAudio: () => void;
+}
+
+export class UIManager {
+  public readonly touchControls: TouchControls;
+
+  private readonly root: HTMLElement;
+  private readonly actions: UIActions;
+  private settings: GameSettings;
+  private screen: GameScreen = 'BOOT';
+  private modalOpen: 'NONE' | 'SETTINGS' | 'CONTROLS' = 'NONE';
+  private fsFallbackTimer = 0;
+
+  // Persistent overlays
+  private readonly topUtility: HTMLDivElement;
+  private readonly audioBtn: HTMLButtonElement;
+  private readonly fsBtn: HTMLButtonElement;
+  private readonly pauseBtn: HTMLButtonElement;
+  private readonly versionBadge: HTMLDivElement;
+  private readonly hudStats: HTMLDivElement;
+  private readonly toastEl: HTMLDivElement;
+
+  // Screens
+  private readonly bootEl: HTMLDivElement;
+  private readonly mainMenuEl: HTMLDivElement;
+  private readonly pauseMenuEl: HTMLDivElement;
+  private readonly resultEl: HTMLDivElement;
+  private readonly settingsModal: HTMLDivElement;
+  private readonly controlsModal: HTMLDivElement;
+
+  constructor(root: HTMLElement, settings: GameSettings, actions: UIActions) {
+    this.root = root;
+    this.settings = { ...settings };
+    this.actions = actions;
+
+    // Touch controls layer (active during IN_GAME_HUD)
+    this.touchControls = new TouchControls();
+    this.root.appendChild(this.touchControls.element);
+
+    // Compact top-right combat wave/kill counter
+    this.hudStats = document.createElement('div');
+    this.hudStats.className = 'hud-stats hidden';
+    this.root.appendChild(this.hudStats);
+
+    // Global top-right quick utility bar (AUDIO / FULLSCREEN / PAUSE)
+    this.topUtility = document.createElement('div');
+    this.topUtility.className = 'top-utility';
+
+    this.audioBtn = document.createElement('button');
+    this.audioBtn.type = 'button';
+    this.audioBtn.className = 'icon-btn';
+    this.audioBtn.title = 'Toggle Audio (M)';
+    this.audioBtn.addEventListener('click', () => {
+      this.actions.onUnlockAudio();
+      this.actions.onToggleMute();
+    });
+
+    this.fsBtn = document.createElement('button');
+    this.fsBtn.type = 'button';
+    this.fsBtn.className = 'icon-btn';
+    this.fsBtn.title = 'Toggle Fullscreen';
+    this.fsBtn.addEventListener('click', () => this.toggleFullscreen());
+
+    this.pauseBtn = document.createElement('button');
+    this.pauseBtn.type = 'button';
+    this.pauseBtn.className = 'icon-btn hidden';
+    this.pauseBtn.textContent = 'II';
+    this.pauseBtn.title = 'Pause (Esc / P)';
+    this.pauseBtn.addEventListener('click', () => {
+      this.actions.onUnlockAudio();
+      this.actions.onPause();
+    });
+
+    this.topUtility.append(this.audioBtn, this.fsBtn, this.pauseBtn);
+    this.root.appendChild(this.topUtility);
+
+    // Version badge (auto-injected from package.json via Vite)
+    this.versionBadge = document.createElement('div');
+    this.versionBadge.className = 'version-badge';
+    this.versionBadge.textContent = `v${__APP_VERSION__} · ${__BUILD_HASH__}`;
+    this.root.appendChild(this.versionBadge);
+
+    // Toast for fullscreen fallback notice
+    this.toastEl = document.createElement('div');
+    this.toastEl.className = 'toast hidden';
+    this.root.appendChild(this.toastEl);
+
+    // BOOT screen
+    this.bootEl = document.createElement('div');
+    this.bootEl.className = 'overlay-screen';
+    this.bootEl.innerHTML = `
+      <div class="panel boot-panel">
+        <div class="title-sub">INITIALIZING SYSTEMS</div>
+        <div class="title-main">STARWARD<br/>SQUADRON</div>
+        <div class="boot-bar"><div class="boot-bar-fill"></div></div>
+      </div>
+    `;
+    this.root.appendChild(this.bootEl);
+
+    // MAIN_MENU screen
+    this.mainMenuEl = document.createElement('div');
+    this.mainMenuEl.className = 'overlay-screen menu-transparent hidden';
+    this.mainMenuEl.innerHTML = `
+      <div class="menu-stack">
+        <div class="title-tag">SECTOR 07 // ALPHA SLICE</div>
+        <h1 class="title-hero">STARWARD<br/>SQUADRON</h1>
+        <div class="menu-buttons">
+          <button type="button" class="pixel-btn primary" data-action="play">PLAY</button>
+          <button type="button" class="pixel-btn" data-action="settings">SETTINGS</button>
+          <button type="button" class="pixel-btn" data-action="controls">CONTROLS</button>
+        </div>
+        <div class="menu-hint">TOUCH-FIRST · 1P COCKPIT / 3P CHASE</div>
+      </div>
+    `;
+    this.mainMenuEl.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest('button[data-action]') as HTMLButtonElement | null;
+      if (!btn) return;
+      this.actions.onUnlockAudio();
+      const act = btn.dataset.action;
+      if (act === 'play') this.actions.onPlay();
+      if (act === 'settings') this.openModal('SETTINGS');
+      if (act === 'controls') this.openModal('CONTROLS');
+    });
+    this.root.appendChild(this.mainMenuEl);
+
+    // PAUSE_MENU screen
+    this.pauseMenuEl = document.createElement('div');
+    this.pauseMenuEl.className = 'overlay-screen hidden';
+    this.pauseMenuEl.innerHTML = `
+      <div class="panel menu-panel">
+        <h2 class="panel-title">PAUSED</h2>
+        <div class="menu-buttons">
+          <button type="button" class="pixel-btn primary" data-action="resume">RESUME</button>
+          <button type="button" class="pixel-btn" data-action="restart">RESTART</button>
+          <button type="button" class="pixel-btn" data-action="settings">SETTINGS</button>
+          <button type="button" class="pixel-btn" data-action="menu">MAIN MENU</button>
+        </div>
+      </div>
+    `;
+    this.pauseMenuEl.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest('button[data-action]') as HTMLButtonElement | null;
+      if (!btn) return;
+      const act = btn.dataset.action;
+      if (act === 'resume') this.actions.onResume();
+      if (act === 'restart') this.actions.onRestart();
+      if (act === 'settings') this.openModal('SETTINGS');
+      if (act === 'menu') this.actions.onMainMenu();
+    });
+    this.root.appendChild(this.pauseMenuEl);
+
+    // RESULT screen
+    this.resultEl = document.createElement('div');
+    this.resultEl.className = 'overlay-screen hidden';
+    this.root.appendChild(this.resultEl);
+
+    // SETTINGS modal
+    this.settingsModal = document.createElement('div');
+    this.settingsModal.className = 'overlay-screen modal-layer hidden';
+    this.root.appendChild(this.settingsModal);
+
+    // CONTROLS modal
+    this.controlsModal = document.createElement('div');
+    this.controlsModal.className = 'overlay-screen modal-layer hidden';
+    this.controlsModal.innerHTML = `
+      <div class="panel modal-panel">
+        <h2 class="panel-title">CONTROLS</h2>
+        <div class="controls-grid">
+          <div class="ctrl-head">TOUCH (PRIMARY)</div>
+          <div>LEFT STICK</div><div>STEER YAW / PITCH</div>
+          <div>THR+ / THR-</div><div>THROTTLE</div>
+          <div>FIRE</div><div>BLASTER CANNON</div>
+          <div>MSL</div><div>LOCK-ON MISSILE</div>
+          <div>BST / DRF</div><div>BOOST / DRIFT</div>
+          <div>ROLL / EMP</div><div>EVADE / PULSE</div>
+          <div>1P/3P</div><div>TOGGLE CAMERA</div>
+          <div>BAL/WPN/SHD/ENG</div><div>POWER ALLOC</div>
+          <div class="ctrl-head">KEYBOARD FALLBACK</div>
+          <div>WASD / ARROWS</div><div>STEER</div>
+          <div>SPACE / F</div><div>FIRE / MISSILE</div>
+          <div>SHIFT / X / R</div><div>BOOST / DRIFT / ROLL</div>
+          <div>V OR C / 1-4</div><div>VIEW / POWER</div>
+          <div>ESC OR P / M</div><div>PAUSE / MUTE</div>
+        </div>
+        <button type="button" class="pixel-btn primary" data-close>CLOSE</button>
+      </div>
+    `;
+    this.controlsModal.querySelector('[data-close]')?.addEventListener('click', () => {
+      this.openModal('NONE');
+    });
+    this.root.appendChild(this.controlsModal);
+
+    // Sync fullscreen icon on change
+    document.addEventListener('fullscreenchange', () => this.syncUtilityIcons());
+    document.addEventListener('webkitfullscreenchange', () => this.syncUtilityIcons());
+
+    this.syncUtilityIcons();
+    this.renderSettingsModal();
+  }
+
+  public updateSettings(settings: GameSettings): void {
+    this.settings = { ...settings };
+    this.syncUtilityIcons();
+    this.renderSettingsModal();
+  }
+
+  public setScreen(screen: GameScreen): void {
+    this.screen = screen;
+    this.modalOpen = 'NONE';
+    this.settingsModal.classList.add('hidden');
+    this.controlsModal.classList.add('hidden');
+
+    this.bootEl.classList.toggle('hidden', screen !== 'BOOT');
+    this.mainMenuEl.classList.toggle('hidden', screen !== 'MAIN_MENU');
+    this.pauseMenuEl.classList.toggle('hidden', screen !== 'PAUSE_MENU');
+    this.resultEl.classList.toggle('hidden', screen !== 'RESULT');
+
+    const inGame = screen === 'IN_GAME_HUD';
+    this.touchControls.setVisible(inGame);
+    this.pauseBtn.classList.toggle('hidden', !inGame);
+    this.hudStats.classList.toggle('hidden', !inGame);
+    this.versionBadge.classList.toggle('hidden', screen !== 'MAIN_MENU');
+  }
+
+  public showResult(data: ResultData): void {
+    const mins = Math.floor(data.elapsed / 60);
+    const secs = Math.floor(data.elapsed % 60);
+    const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    this.resultEl.innerHTML = `
+      <div class="panel menu-panel">
+        <h2 class="panel-title ${data.victory ? 'win-text' : 'loss-text'}">
+          ${data.victory ? 'VICTORY' : 'HULL BREACHED'}
+        </h2>
+        <div class="result-stats">
+          <div><span>SCORE</span><strong>${data.score}${data.isNewBest ? ' ★' : ''}</strong></div>
+          <div><span>BEST</span><strong>${data.highScore}</strong></div>
+          <div><span>KILLS</span><strong>${data.kills}</strong></div>
+          <div><span>WAVE</span><strong>${data.wave} / ${data.maxWaves}</strong></div>
+          <div><span>TIME</span><strong>${timeStr}</strong></div>
+        </div>
+        <div class="menu-buttons">
+          <button type="button" class="pixel-btn primary" data-action="retry">RETRY</button>
+          <button type="button" class="pixel-btn" data-action="menu">MAIN MENU</button>
+        </div>
+      </div>
+    `;
+    this.resultEl.querySelector('[data-action="retry"]')?.addEventListener('click', () => {
+      this.actions.onRestart();
+    });
+    this.resultEl.querySelector('[data-action="menu"]')?.addEventListener('click', () => {
+      this.actions.onMainMenu();
+    });
+    this.setScreen('RESULT');
+  }
+
+  public updateHud(snap: HudSnapshot): void {
+    if (this.screen !== 'IN_GAME_HUD') return;
+    this.touchControls.updateFromSnapshot(snap);
+    this.hudStats.textContent = `W${snap.wave}/${snap.maxWaves} · TGT ${snap.enemiesRemaining} · K ${snap.kills}`;
+  }
+
+  public tickToast(dt: number): void {
+    if (this.fsFallbackTimer > 0) {
+      this.fsFallbackTimer = Math.max(0, this.fsFallbackTimer - dt);
+      if (this.fsFallbackTimer === 0) {
+        this.toastEl.classList.add('hidden');
+      }
+    }
+  }
+
+  public isModalOpen(): boolean {
+    return this.modalOpen !== 'NONE';
+  }
+
+  public closeModal(): void {
+    this.openModal('NONE');
+  }
+
+  private openModal(modal: 'NONE' | 'SETTINGS' | 'CONTROLS'): void {
+    this.modalOpen = modal;
+    this.settingsModal.classList.toggle('hidden', modal !== 'SETTINGS');
+    this.controlsModal.classList.toggle('hidden', modal !== 'CONTROLS');
+  }
+
+  private syncUtilityIcons(): void {
+    this.audioBtn.textContent = this.settings.muted ? 'SFX OFF' : 'SFX ON';
+    this.audioBtn.classList.toggle('muted', this.settings.muted);
+    const fsActive = Boolean(
+      document.fullscreenElement ||
+        (document as unknown as { webkitFullscreenElement?: Element }).webkitFullscreenElement,
+    );
+    this.fsBtn.textContent = fsActive ? 'EXIT FS' : 'FULL';
+  }
+
+  private renderSettingsModal(): void {
+    const s = this.settings;
+    this.settingsModal.innerHTML = `
+      <div class="panel modal-panel">
+        <h2 class="panel-title">SETTINGS</h2>
+        <div class="settings-list">
+          <label class="setting-row">
+            <span>VOLUME (${Math.round(s.volume * 100)}%)</span>
+            <input type="range" min="0" max="100" value="${Math.round(s.volume * 100)}" data-key="volume" />
+          </label>
+          <div class="setting-row">
+            <span>AUDIO</span>
+            <button type="button" class="toggle-btn ${s.muted ? '' : 'on'}" data-toggle="muted">
+              ${s.muted ? 'MUTED' : 'ON'}
+            </button>
+          </div>
+          <div class="setting-row">
+            <span>INTERNAL RES</span>
+            <button type="button" class="toggle-btn on" data-toggle="resolution">
+              ${s.resolution === '270p' ? '480x270' : '640x360'}
+            </button>
+          </div>
+          <div class="setting-row">
+            <span>BAYER DITHER</span>
+            <button type="button" class="toggle-btn ${s.dither ? 'on' : ''}" data-toggle="dither">
+              ${s.dither ? 'ON' : 'OFF'}
+            </button>
+          </div>
+          <label class="setting-row">
+            <span>SENSITIVITY (${s.sensitivity.toFixed(1)})</span>
+            <input type="range" min="40" max="200" value="${Math.round(s.sensitivity * 100)}" data-key="sensitivity" />
+          </label>
+          <div class="setting-row">
+            <span>INVERT Y</span>
+            <button type="button" class="toggle-btn ${s.invertY ? 'on' : ''}" data-toggle="invertY">
+              ${s.invertY ? 'ON' : 'OFF'}
+            </button>
+          </div>
+          <div class="setting-row">
+            <span>AUTO 3P ON ROLL</span>
+            <button type="button" class="toggle-btn ${s.autoChaseOnRoll ? 'on' : ''}" data-toggle="autoChaseOnRoll">
+              ${s.autoChaseOnRoll ? 'ON' : 'OFF'}
+            </button>
+          </div>
+        </div>
+        <button type="button" class="pixel-btn primary" data-close>DONE</button>
+      </div>
+    `;
+
+    this.settingsModal.querySelector('[data-key="volume"]')?.addEventListener('input', (e) => {
+      const val = Number((e.target as HTMLInputElement).value) / 100;
+      this.settings.volume = val;
+      this.actions.onSettingsChange({ ...this.settings });
+      const label = (e.target as HTMLElement).previousElementSibling;
+      if (label) label.textContent = `VOLUME (${Math.round(val * 100)}%)`;
+    });
+
+    this.settingsModal.querySelector('[data-key="sensitivity"]')?.addEventListener('input', (e) => {
+      const val = Number((e.target as HTMLInputElement).value) / 100;
+      this.settings.sensitivity = val;
+      this.actions.onSettingsChange({ ...this.settings });
+      const label = (e.target as HTMLElement).previousElementSibling;
+      if (label) label.textContent = `SENSITIVITY (${val.toFixed(1)})`;
+    });
+
+    this.settingsModal.querySelectorAll('button[data-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = (btn as HTMLButtonElement).dataset.toggle;
+        if (key === 'muted') this.settings.muted = !this.settings.muted;
+        if (key === 'resolution') {
+          this.settings.resolution = this.settings.resolution === '360p' ? '270p' : '360p';
+        }
+        if (key === 'dither') this.settings.dither = !this.settings.dither;
+        if (key === 'invertY') this.settings.invertY = !this.settings.invertY;
+        if (key === 'autoChaseOnRoll') {
+          this.settings.autoChaseOnRoll = !this.settings.autoChaseOnRoll;
+        }
+        this.actions.onSettingsChange({ ...this.settings });
+        this.renderSettingsModal();
+      });
+    });
+
+    this.settingsModal.querySelector('[data-close]')?.addEventListener('click', () => {
+      this.openModal('NONE');
+    });
+  }
+
+  private async toggleFullscreen(): Promise<void> {
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element;
+      webkitExitFullscreen?: () => Promise<void>;
+    };
+    const el = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void>;
+    };
+    try {
+      if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+        if (doc.exitFullscreen) await doc.exitFullscreen();
+        else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
+      } else if (el.requestFullscreen) {
+        await el.requestFullscreen();
+      } else if (el.webkitRequestFullscreen) {
+        await el.webkitRequestFullscreen();
+      } else {
+        this.showToast('FULLSCREEN NOT SUPPORTED');
+      }
+    } catch {
+      this.showToast('FULLSCREEN UNAVAILABLE');
+    }
+    this.syncUtilityIcons();
+  }
+
+  private showToast(msg: string): void {
+    this.toastEl.textContent = msg;
+    this.toastEl.classList.remove('hidden');
+    this.fsFallbackTimer = 2.4;
+  }
+}

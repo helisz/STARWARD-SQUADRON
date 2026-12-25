@@ -1,0 +1,178 @@
+import './style.css';
+import { AudioEngine } from './audio/AudioEngine';
+import { loadHighScore, loadSettings, saveHighScore, saveSettings } from './config/settings';
+import type { GameScreen, GameSettings } from './config/types';
+import { PixelPipeline } from './render/PixelPipeline';
+import { SpaceScene } from './render/SpaceScene';
+import { Simulation } from './simulation/Simulation';
+import { HudRenderer } from './ui/HudRenderer';
+import { UIManager } from './ui/UIManager';
+
+const gameCanvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+const hudCanvas = document.getElementById('hud-canvas') as HTMLCanvasElement;
+const uiRoot = document.getElementById('ui-root') as HTMLDivElement;
+
+let settings: GameSettings = loadSettings();
+let highScore = loadHighScore();
+let screen: GameScreen = 'BOOT';
+
+const audio = new AudioEngine(settings);
+const pipeline = new PixelPipeline(gameCanvas, settings.resolution, settings.dither);
+const space = new SpaceScene();
+const hud = new HudRenderer(hudCanvas);
+
+const ui = new UIManager(uiRoot, settings, {
+  onUnlockAudio: () => audio.unlock(),
+  onPlay: () => startGame(),
+  onResume: () => resumeGame(),
+  onRestart: () => restartGame(),
+  onPause: () => pauseGame(),
+  onMainMenu: () => returnToMenu(),
+  onToggleMute: () => toggleMute(),
+  onSettingsChange: (next) => applySettings(next),
+});
+
+const sim = new Simulation(space, audio, settings, highScore, (result) => {
+  if (result.isNewBest) {
+    highScore = result.highScore;
+    saveHighScore(highScore);
+  }
+  screen = 'RESULT';
+  ui.showResult(result);
+});
+
+function resizeAll(): void {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  pipeline.resize(w, h);
+  hud.resize(w, h);
+  sim.camera.aspect = w / Math.max(1, h);
+  sim.camera.updateProjectionMatrix();
+}
+
+function applySettings(next: GameSettings): void {
+  settings = { ...next };
+  saveSettings(settings);
+  audio.setMuted(settings.muted);
+  audio.setVolume(settings.volume);
+  pipeline.setDither(settings.dither);
+  pipeline.setTier(settings.resolution, window.innerWidth, window.innerHeight);
+  sim.updateSettings(settings);
+  ui.updateSettings(settings);
+}
+
+function toggleMute(): void {
+  applySettings({ ...settings, muted: !settings.muted });
+}
+
+function startGame(): void {
+  audio.unlock();
+  audio.playUiClick();
+  sim.resetRun();
+  screen = 'IN_GAME_HUD';
+  ui.setScreen(screen);
+}
+
+function pauseGame(): void {
+  if (screen !== 'IN_GAME_HUD') return;
+  audio.playUiClick();
+  audio.updateEngine(false, 0, false);
+  screen = 'PAUSE_MENU';
+  ui.setScreen(screen);
+}
+
+function resumeGame(): void {
+  if (screen !== 'PAUSE_MENU') return;
+  audio.playUiClick();
+  screen = 'IN_GAME_HUD';
+  ui.setScreen(screen);
+}
+
+function restartGame(): void {
+  audio.unlock();
+  audio.playUiClick();
+  sim.resetRun();
+  screen = 'IN_GAME_HUD';
+  ui.setScreen(screen);
+}
+
+function returnToMenu(): void {
+  audio.playUiClick();
+  audio.updateEngine(false, 0, false);
+  screen = 'MAIN_MENU';
+  hud.clear();
+  ui.setScreen(screen);
+}
+
+// Global keyboard shortcuts (pause & mute)
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.code === 'KeyM') {
+    audio.unlock();
+    toggleMute();
+  }
+  if (e.code === 'Escape' || e.code === 'KeyP') {
+    if (ui.isModalOpen()) {
+      ui.closeModal();
+      return;
+    }
+    if (screen === 'IN_GAME_HUD') pauseGame();
+    else if (screen === 'PAUSE_MENU') resumeGame();
+  }
+});
+
+// Auto-pause on tab hide
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && screen === 'IN_GAME_HUD') {
+    pauseGame();
+  }
+});
+
+// First user gesture unlocks AudioContext
+window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
+
+window.addEventListener('resize', resizeAll);
+resizeAll();
+
+// BOOT prewarm: compile shaders & render one frame to prevent first-shot hitch
+pipeline.prewarm(space.scene, sim.camera);
+ui.setScreen('BOOT');
+window.setTimeout(() => {
+  if (screen === 'BOOT') {
+    screen = 'MAIN_MENU';
+    ui.setScreen('MAIN_MENU');
+  }
+}, 750);
+
+// Main RAF loop
+let lastTime = performance.now();
+function loop(now: number): void {
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+  lastTime = now;
+
+  ui.tickToast(dt);
+
+  if (screen === 'MAIN_MENU' || screen === 'BOOT') {
+    sim.stepMenuAttract(dt);
+    pipeline.setInvertFlash(false);
+    pipeline.render(space.scene, sim.camera);
+  } else if (screen === 'IN_GAME_HUD') {
+    const input = ui.touchControls.consumeInput();
+    sim.step(dt, input);
+    pipeline.setInvertFlash(sim.hudSnapshot.shieldBreakFlash > 0);
+    pipeline.render(space.scene, sim.camera);
+    hud.render(sim.hudSnapshot);
+    ui.updateHud(sim.hudSnapshot);
+  } else {
+    // PAUSE_MENU / RESULT: keep frozen last frame visible
+    pipeline.setInvertFlash(false);
+    pipeline.render(space.scene, sim.camera);
+    if (screen === 'PAUSE_MENU') {
+      hud.render(sim.hudSnapshot);
+    }
+  }
+
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
