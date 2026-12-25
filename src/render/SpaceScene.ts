@@ -131,6 +131,41 @@ export class SpaceScene {
     ringOuter.rotation.set(1.25, 0.22, 0.35);
     this.scene.add(ringOuter);
 
+    // Companion icy moon near the gas giant
+    const moon = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(34, 2),
+      new THREE.MeshToonMaterial({
+        color: 0xc2d4eb,
+        emissive: 0x26354d,
+        emissiveIntensity: 0.5,
+        gradientMap: this.textures.toonGradient,
+        fog: false,
+      }),
+    );
+    moon.position.set(-230, 215, -620);
+    this.scene.add(moon);
+
+    // Distant golden star (key light visual source)
+    const sunCore = new THREE.Mesh(
+      new THREE.SphereGeometry(52, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xfff6d6, fog: false }),
+    );
+    sunCore.position.set(620, 340, -780);
+    this.scene.add(sunCore);
+
+    const sunHalo = new THREE.Mesh(
+      new THREE.SphereGeometry(86, 16, 12),
+      new THREE.MeshBasicMaterial({
+        color: 0xffc86b,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+        fog: false,
+      }),
+    );
+    sunHalo.position.copy(sunCore.position);
+    this.scene.add(sunHalo);
+
     // Brighter, high-readability lighting (keeps hulls crisp on all sides)
     this.hemiLight = new THREE.HemisphereLight(0xb8d4ff, 0x453566, 1.35);
     this.scene.add(this.hemiLight);

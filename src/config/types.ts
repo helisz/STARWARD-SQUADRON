@@ -10,7 +10,7 @@ export type CameraView = 'COCKPIT' | 'CHASE';
 
 export type EnergyPreset = 'BAL' | 'WPN' | 'SHD' | 'ENG';
 
-export type ResolutionTier = '270p' | '360p';
+export type ResolutionTier = '270p' | '360p' | '540p';
 
 export type UpgradeId =
   | 'rapid_blaster'

@@ -93,7 +93,7 @@ export class PixelPipeline {
         tDiffuse: { value: this.target.texture },
         uResolution: { value: new THREE.Vector2(this.renderWidth, this.renderHeight) },
         uDither: { value: dither ? 1.0 : 0.0 },
-        uColorLevels: { value: 28.0 },
+        uColorLevels: { value: 40.0 },
         uInvertFlash: { value: 0.0 },
         uBrightness: { value: brightness },
       },
@@ -133,8 +133,8 @@ export class PixelPipeline {
     const safeH = Math.max(1, Math.floor(viewportHeight));
     const aspect = safeW / safeH;
 
-    // Fill viewport cleanly (no black bars) while keeping crisp low-res pixel buffer
-    const baseHeight = this.tier === '270p' ? 270 : 360;
+    // Fill viewport cleanly (no black bars) while keeping crisp pixel buffer
+    const baseHeight = this.tier === '270p' ? 270 : this.tier === '360p' ? 360 : 540;
     if (aspect >= 1) {
       this.renderHeight = baseHeight;
       this.renderWidth = Math.max(240, Math.round(baseHeight * aspect));

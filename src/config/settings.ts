@@ -6,9 +6,9 @@ const HIGH_SCORE_KEY = 'starward_squadron_highscore_v1';
 export const DEFAULT_SETTINGS: GameSettings = {
   muted: false,
   volume: 0.7,
-  resolution: '360p',
+  resolution: '540p',
   dither: true,
-  brightness: 1.22,
+  brightness: 1.24,
   dust: true,
   fog: true,
   sensitivity: 1.0,
@@ -28,7 +28,9 @@ export function loadSettings(): GameSettings {
           ? Math.max(0, Math.min(1, parsed.volume))
           : DEFAULT_SETTINGS.volume,
       resolution:
-        parsed.resolution === '270p' || parsed.resolution === '360p'
+        parsed.resolution === '270p' ||
+        parsed.resolution === '360p' ||
+        parsed.resolution === '540p'
           ? parsed.resolution
           : DEFAULT_SETTINGS.resolution,
       dither: typeof parsed.dither === 'boolean' ? parsed.dither : DEFAULT_SETTINGS.dither,

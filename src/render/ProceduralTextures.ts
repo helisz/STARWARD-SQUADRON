@@ -56,20 +56,28 @@ export interface TexturePack {
 export function createTexturePack(): TexturePack {
   const toonGradient = makeToonGradient();
 
-  const playerHull = makePixelTexture(64, 64, (ctx, w, h) => {
-    ctx.fillStyle = '#dce5f0';
+  const playerHull = makePixelTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#dde6f2';
     ctx.fillRect(0, 0, w, h);
 
-    // Panel grid with crisp shadow & highlight bevel
-    ctx.fillStyle = '#8b99ab';
+    // Subtle armor plate tonal variation
+    ctx.fillStyle = '#cfdbe8';
+    ctx.fillRect(0, 0, 64, 32);
+    ctx.fillRect(64, 64, 64, 32);
+    ctx.fillStyle = '#e7effa';
+    ctx.fillRect(64, 0, 64, 32);
+    ctx.fillRect(0, 96, 64, 32);
+
+    // Crisp panel grid with shadow & highlight bevel
+    ctx.fillStyle = '#8796aa';
     for (let y = 0; y < h; y += 16) ctx.fillRect(0, y, w, 1);
     for (let x = 0; x < w; x += 16) ctx.fillRect(x, 0, 1, h);
 
-    ctx.fillStyle = '#f5f9ff';
+    ctx.fillStyle = '#f8fbff';
     for (let y = 1; y < h; y += 16) ctx.fillRect(1, y, w - 1, 1);
 
-    // Rivets
-    ctx.fillStyle = '#6f7e91';
+    // Fine rivets
+    ctx.fillStyle = '#6c7c91';
     for (let y = 3; y < h; y += 16) {
       for (let x = 3; x < w; x += 16) {
         ctx.fillRect(x, y, 1, 1);
@@ -79,18 +87,23 @@ export function createTexturePack(): TexturePack {
       }
     }
 
-    // Accent squadron livery stripes
+    // Accent squadron livery stripes + hazard ticks
     ctx.fillStyle = '#ef6a32';
-    ctx.fillRect(0, 24, w, 6);
+    ctx.fillRect(0, 48, w, 10);
     ctx.fillStyle = '#ffd166';
-    ctx.fillRect(0, 31, w, 2);
+    ctx.fillRect(0, 59, w, 3);
+    ctx.fillStyle = '#2c3645';
+    for (let x = 0; x < w; x += 12) ctx.fillRect(x, 48, 3, 2);
 
-    // Maintenance hatches + sensor light
-    ctx.fillStyle = '#404c5c';
-    ctx.fillRect(8, 8, 8, 6);
-    ctx.fillRect(42, 42, 12, 8);
+    // Cooling vents & maintenance hatches
+    ctx.fillStyle = '#3c485a';
+    ctx.fillRect(12, 12, 18, 10);
+    ctx.fillRect(84, 84, 24, 14);
+    ctx.fillStyle = '#202836';
+    for (let y = 14; y < 21; y += 2) ctx.fillRect(14, y, 14, 1);
+    for (let y = 86; y < 96; y += 2) ctx.fillRect(86, y, 20, 1);
     ctx.fillStyle = '#38e8ff';
-    ctx.fillRect(44, 44, 2, 2);
+    ctx.fillRect(88, 102, 4, 3);
   });
 
   const enemyHull = makePixelTexture(64, 64, (ctx, w, h) => {
@@ -111,33 +124,39 @@ export function createTexturePack(): TexturePack {
   });
 
   const capitalHull = makePixelTexture(
-    64,
-    64,
+    128,
+    128,
     (ctx, w, h) => {
-      ctx.fillStyle = '#758296';
+      ctx.fillStyle = '#7b889c';
       ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = '#495264';
+      ctx.fillStyle = '#4c5669';
       for (let i = 0; i < w; i += 8) {
         ctx.fillRect(0, i, w, 1);
         ctx.fillRect(i, 0, 1, h);
       }
-      ctx.fillStyle = '#92a0b8';
-      ctx.fillRect(2, 2, 12, 5);
-      ctx.fillRect(18, 10, 20, 5);
-      ctx.fillRect(42, 34, 18, 12);
-      ctx.fillRect(6, 44, 16, 10);
+      // Layered armor plating
+      ctx.fillStyle = '#97a6be';
+      ctx.fillRect(2, 2, 24, 10);
+      ctx.fillRect(36, 18, 34, 12);
+      ctx.fillRect(82, 66, 36, 20);
+      ctx.fillRect(10, 86, 30, 18);
+      ctx.fillStyle = '#647085';
+      ctx.fillRect(68, 10, 28, 22);
+      ctx.fillRect(18, 42, 44, 18);
 
-      // Crisp lit windows
-      ctx.fillStyle = '#ffe599';
-      for (let i = 0; i < 20; i += 1) {
-        const wx = ((i * 19 + 7) % 60) + 2;
-        const wy = ((i * 29 + 11) % 60) + 2;
-        ctx.fillRect(wx, wy, 2, 1);
+      // Dense lit deck windows
+      ctx.fillStyle = '#ffe8a3';
+      for (let i = 0; i < 64; i += 1) {
+        const wx = ((i * 23 + 7) % 120) + 4;
+        const wy = ((i * 37 + 11) % 120) + 4;
+        ctx.fillRect(wx, wy, 3, 1);
       }
       ctx.fillStyle = '#6cf0ff';
-      ctx.fillRect(12, 26, 2, 1);
-      ctx.fillRect(48, 14, 2, 1);
-      ctx.fillRect(30, 50, 2, 1);
+      for (let i = 0; i < 16; i += 1) {
+        const wx = ((i * 41 + 13) % 116) + 6;
+        const wy = ((i * 29 + 19) % 116) + 6;
+        ctx.fillRect(wx, wy, 3, 1);
+      }
     },
     true,
   );

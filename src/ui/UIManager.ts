@@ -137,11 +137,10 @@ export class UIManager {
     this.versionBadge.textContent = `v${__APP_VERSION__} · ${__BUILD_TIME__}`;
     this.root.appendChild(this.versionBadge);
 
-    // Floating in-game developer panel
+    // Floating in-game developer panel (rendered lazily when opened)
     this.devDrawer = document.createElement('div');
     this.devDrawer.className = 'dev-drawer hidden';
     this.root.appendChild(this.devDrawer);
-    this.renderDevDrawer();
 
     // Toast for fullscreen / cache fallback notice
     this.toastEl = document.createElement('div');
@@ -417,7 +416,7 @@ export class UIManager {
           <div class="setting-row">
             <span>INTERNAL RES</span>
             <button type="button" class="toggle-btn on" data-toggle="resolution">
-              ${s.resolution === '270p' ? '480x270' : '640x360'}
+              ${s.resolution === '270p' ? '480x270' : s.resolution === '360p' ? '640x360' : '960x540'}
             </button>
           </div>
           <div class="setting-row">
@@ -492,7 +491,12 @@ export class UIManager {
         const key = (btn as HTMLButtonElement).dataset.toggle;
         if (key === 'muted') this.settings.muted = !this.settings.muted;
         if (key === 'resolution') {
-          this.settings.resolution = this.settings.resolution === '360p' ? '270p' : '360p';
+          this.settings.resolution =
+            this.settings.resolution === '540p'
+              ? '360p'
+              : this.settings.resolution === '360p'
+                ? '270p'
+                : '540p';
         }
         if (key === 'dither') this.settings.dither = !this.settings.dither;
         if (key === 'dust') this.settings.dust = !this.settings.dust;

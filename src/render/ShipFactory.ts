@@ -219,7 +219,23 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
     fin.rotation.z = side * -0.22;
     fin.rotation.x = -0.22;
     hullGroup.add(fin);
+
+    // Wingtip port (red) / starboard (green) navigation beacons
+    const navLight = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.16, 0.24),
+      new THREE.MeshBasicMaterial({ color: side < 0 ? 0xff4252 : 0x52ff9b }),
+    );
+    navLight.position.set(side * 3.52, 0, 0.9);
+    hullGroup.add(navLight);
   });
+
+  // Canopy glass glint & dorsal cooling radiator
+  const glint = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 0.05, 0.95),
+    new THREE.MeshBasicMaterial({ color: 0x9be7ff }),
+  );
+  glint.position.set(-0.22, 0.72, -0.5);
+  hullGroup.add(glint);
 
   // Rear stabilizer keel
   const rudder = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.68, 1.0), goldMat);
@@ -427,6 +443,18 @@ export function createCapitalShip(textures: TexturePack): CapitalShipRig {
   upperDeck.position.set(0, 11, 16);
   group.add(upperDeck);
 
+  const midTier = new THREE.Mesh(new THREE.BoxGeometry(44, 7, 92), hullMat);
+  midTier.position.set(0, 18, 28);
+  group.add(midTier);
+
+  // Glowing blue side hangar bays
+  const hangarMat = new THREE.MeshBasicMaterial({ color: 0x52e8ff });
+  [-46.2, 46.2].forEach((x) => {
+    const bay = new THREE.Mesh(new THREE.BoxGeometry(1.2, 5.5, 28), hangarMat);
+    bay.position.set(x, 0, -18);
+    group.add(bay);
+  });
+
   const trench = new THREE.Mesh(new THREE.BoxGeometry(94, 4, 204), darkMat);
   trench.position.set(0, 0, 0);
   group.add(trench);
@@ -445,6 +473,18 @@ export function createCapitalShip(textures: TexturePack): CapitalShipRig {
   const bridgeHead = new THREE.Mesh(new THREE.BoxGeometry(40, 10, 18), hullMat);
   bridgeHead.position.set(0, 44, 56);
   group.add(bridgeHead);
+
+  // Lit bridge viewport strip + dorsal sensor spire
+  const bridgeWindow = new THREE.Mesh(
+    new THREE.BoxGeometry(32, 2.2, 1.2),
+    new THREE.MeshBasicMaterial({ color: 0xfff0b3 }),
+  );
+  bridgeWindow.position.set(0, 44.5, 46.6);
+  group.add(bridgeWindow);
+
+  const spire = new THREE.Mesh(new THREE.BoxGeometry(2.5, 18, 2.5), darkMat);
+  spire.position.set(0, 58, 58);
+  group.add(spire);
 
   const domeGeo = new THREE.OctahedronGeometry(7.2, 0);
   const shieldDomes: THREE.Mesh[] = [];
