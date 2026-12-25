@@ -120,20 +120,30 @@ export class AudioEngine {
     osc.stop(now + (locked ? 0.09 : 0.04));
   }
 
-  public playIncomingWarning(): void {
+  public playIncomingWarning(urgency = 0): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
+    const u = Math.max(0, Math.min(1, urgency));
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(1040, now);
-    osc.frequency.setValueAtTime(780, now + 0.055);
-    gain.gain.setValueAtTime(0.08, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.type = u > 0.65 ? 'square' : 'sawtooth';
+
+    // Escalate frequency & chirp direction as missile closes in:
+    // Far (white): ~760->640Hz | Mid (orange): ~1080->920Hz | Critical (red): ~1480->1720Hz
+    const fStart = 760 + u * 720;
+    const fEnd = u > 0.68 ? fStart + 240 : fStart - 140;
+    const dur = 0.085 - u * 0.032;
+    const vol = 0.075 + u * 0.045;
+
+    osc.frequency.setValueAtTime(fStart, now);
+    osc.frequency.setValueAtTime(fEnd, now + dur * 0.5);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
     osc.connect(gain);
     gain.connect(this.masterGain);
     osc.start(now);
-    osc.stop(now + 0.13);
+    osc.stop(now + dur + 0.01);
   }
 
   public playWaveClear(): void {

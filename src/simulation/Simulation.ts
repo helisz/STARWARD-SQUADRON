@@ -137,11 +137,18 @@ export class Simulation {
   private driftActive = false;
 
   private rollTimer = 0;
+  private rollDuration = 0.48;
   private rollCooldown = 0;
   private rollDir = 1;
   private rollMode: 'SIDE' | 'BACKFLIP' = 'SIDE';
   private rollSpinAngle = 0;
   private rollPitchAngle = 0;
+  private readonly loopBasePos = new THREE.Vector3();
+  private readonly loopBaseQuat = new THREE.Quaternion();
+  private loopSideSign = 1;
+  private readonly tmpCamPos = new THREE.Vector3();
+  private readonly tmpCamTarget = new THREE.Vector3();
+  private readonly tmpLoopUp = new THREE.Vector3();
   private preRollView: CameraView | null = null;
 
   private missiles = 6;
@@ -801,13 +808,20 @@ export class Simulation {
       this.rollCooldown = Math.max(0, this.rollCooldown - dt);
     }
     if (input.rollPressed && this.rollCooldown <= 0 && this.rollTimer <= 0) {
-      this.rollTimer = 0.48;
-      this.rollCooldown = 2.4;
       if (Math.abs(input.pitch) > Math.abs(input.yaw) && Math.abs(input.pitch) > 0.15) {
         this.rollMode = 'BACKFLIP';
+        this.rollDuration = 2.0;
+        this.rollTimer = 2.0;
+        this.rollCooldown = 3.2;
         this.rollDir = 1;
+        this.loopBasePos.copy(this.playerPos);
+        this.loopBaseQuat.copy(this.playerQuat);
+        this.loopSideSign = input.yaw < 0 ? -1 : 1;
       } else {
         this.rollMode = 'SIDE';
+        this.rollDuration = 0.48;
+        this.rollTimer = 0.48;
+        this.rollCooldown = 2.4;
         this.rollDir = input.yaw < 0 ? 1 : -1;
       }
       // Vent 20% weapon heat on evasive roll
@@ -815,7 +829,7 @@ export class Simulation {
       if (this.heat < 0.25) this.overheated = false;
       this.audio.playViewToggle(true);
 
-      if (this.settings.autoChaseOnRoll && this.view === 'COCKPIT') {
+      if (this.rollMode === 'SIDE' && this.settings.autoChaseOnRoll && this.view === 'COCKPIT') {
         this.preRollView = 'COCKPIT';
         this.view = 'CHASE';
       }
@@ -841,18 +855,32 @@ export class Simulation {
         this.audio.playWaveClear();
       }
     }
+    const isBackflipLoop = this.rollTimer > 0 && this.rollMode === 'BACKFLIP';
     if (this.rollTimer > 0) {
       this.rollTimer = Math.max(0, this.rollTimer - dt);
-      const t = 1 - this.rollTimer / 0.48;
-      // Smooth cubic ease-in-out (slow -> fast -> slow, same 0.48s total duration)
-      const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const t = 1 - this.rollTimer / this.rollDuration;
       if (this.rollMode === 'BACKFLIP') {
+        // 2.0s Star Fox-style big vertical 360° Somersault loop in 3D space
+        const smooth = t * t * (3 - 2 * t);
+        const eased = t * 0.35 + smooth * 0.65;
+        const theta = eased * Math.PI * 2;
         this.rollSpinAngle = 0;
-        this.rollPitchAngle = eased * Math.PI * 2;
-        // Upward evasive pull into the 360° backward loop
-        this.tmpVecA.set(0, 1, 0).applyQuaternion(this.playerQuat);
-        this.playerPos.addScaledVector(this.tmpVecA, Math.sin(t * Math.PI) * 28 * dt);
+        this.rollPitchAngle = theta;
+
+        const loopRadius = 32;
+        const localY = loopRadius * (1 - Math.cos(theta));
+        const localZ = -loopRadius * Math.sin(theta) - 26 * t;
+        this.tmpVecA.set(0, localY, localZ).applyQuaternion(this.loopBaseQuat);
+        this.playerPos.copy(this.loopBasePos).add(this.tmpVecA);
+        this.playerQuat.copy(this.loopBaseQuat);
+        this.tmpVecB
+          .set(0, Math.sin(theta), -Math.cos(theta))
+          .applyQuaternion(this.loopBaseQuat)
+          .multiplyScalar(Math.max(58, this.speed));
+        this.playerVel.copy(this.tmpVecB);
       } else {
+        // Smooth cubic ease-in-out (slow -> fast -> slow, 0.48s total duration)
+        const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
         this.rollPitchAngle = 0;
         this.rollSpinAngle = eased * Math.PI * 2 * this.rollDir;
         // Crisp sideways evasive dodge impulse
@@ -895,35 +923,39 @@ export class Simulation {
       }
     }
 
-    // Steering
-    const sens = this.settings.sensitivity;
-    const invertSign = this.settings.invertY ? -1 : 1;
-    const turnRate = (1.58 + (this.driftActive ? 0.55 : 0)) * energy.eng * (0.9 + 0.1 * this.upgSpeedMult);
-    const yawDelta = -input.yaw * turnRate * sens * dt;
-    const pitchDelta = input.pitch * turnRate * sens * invertSign * dt;
+    // Steering (locked during 2.0s Somersault loop so the arc stays clean)
+    if (!isBackflipLoop) {
+      const sens = this.settings.sensitivity;
+      const invertSign = this.settings.invertY ? -1 : 1;
+      const turnRate = (1.58 + (this.driftActive ? 0.55 : 0)) * energy.eng * (0.9 + 0.1 * this.upgSpeedMult);
+      const yawDelta = -input.yaw * turnRate * sens * dt;
+      const pitchDelta = input.pitch * turnRate * sens * invertSign * dt;
 
-    this.tmpQuatA.setFromAxisAngle(this.axisY, yawDelta);
-    this.tmpQuatB.setFromAxisAngle(this.axisX, pitchDelta);
-    this.playerQuat.multiply(this.tmpQuatA).multiply(this.tmpQuatB).normalize();
+      this.tmpQuatA.setFromAxisAngle(this.axisY, yawDelta);
+      this.tmpQuatB.setFromAxisAngle(this.axisX, pitchDelta);
+      this.playerQuat.multiply(this.tmpQuatA).multiply(this.tmpQuatB).normalize();
+    }
 
     this.tmpForward.set(0, 0, -1).applyQuaternion(this.playerQuat);
     this.tmpRight.set(1, 0, 0).applyQuaternion(this.playerQuat);
 
-    const maxSpeed =
-      (74 + (this.boostActive ? 48 : 0)) * (0.85 + 0.15 * energy.eng) * this.upgSpeedMult;
-    const targetSpeed = this.driftActive ? this.speed * 0.96 : maxSpeed * this.throttle;
+    if (!isBackflipLoop) {
+      const maxSpeed =
+        (74 + (this.boostActive ? 48 : 0)) * (0.85 + 0.15 * energy.eng) * this.upgSpeedMult;
+      const targetSpeed = this.driftActive ? this.speed * 0.96 : maxSpeed * this.throttle;
 
-    if (!this.driftActive) {
-      this.speed += (targetSpeed - this.speed) * Math.min(1, dt * 4.5);
-      this.tmpVecA.copy(this.tmpForward).multiplyScalar(this.speed);
-      this.playerVel.lerp(this.tmpVecA, Math.min(1, dt * 5.0));
-    } else {
-      this.playerVel.multiplyScalar(Math.pow(0.86, dt));
-      this.playerVel.addScaledVector(this.tmpRight, -input.yaw * 18 * dt);
-      this.speed = this.playerVel.length();
+      if (!this.driftActive) {
+        this.speed += (targetSpeed - this.speed) * Math.min(1, dt * 4.5);
+        this.tmpVecA.copy(this.tmpForward).multiplyScalar(this.speed);
+        this.playerVel.lerp(this.tmpVecA, Math.min(1, dt * 5.0));
+      } else {
+        this.playerVel.multiplyScalar(Math.pow(0.86, dt));
+        this.playerVel.addScaledVector(this.tmpRight, -input.yaw * 18 * dt);
+        this.speed = this.playerVel.length();
+      }
+
+      this.playerPos.addScaledVector(this.playerVel, dt);
     }
-
-    this.playerPos.addScaledVector(this.playerVel, dt);
 
     // Arena soft boundary
     const sectorCenter = this.tmpVecA.set(60, 0, -210);
@@ -1657,11 +1689,29 @@ export class Simulation {
 
     this.hudSnapshot.incomingMissile = incoming;
     this.hudSnapshot.incomingMissileAngle = incomingAngle;
+    this.hudSnapshot.incomingMissileDist = incoming ? closestDist : 9999;
     if (incoming) {
+      // Escalate RWR beep frequency & pitch smoothly across White (>150m) -> Orange (75..150m) -> Red (<=75m)
+      let interval: number;
+      let urgency: number;
+      if (closestDist <= 75) {
+        const k = Math.max(0, Math.min(1, 1 - closestDist / 75));
+        interval = 0.115 - k * 0.045;
+        urgency = 0.72 + k * 0.28;
+      } else if (closestDist <= 150) {
+        const k = Math.max(0, Math.min(1, (150 - closestDist) / 75));
+        interval = 0.24 - k * 0.09;
+        urgency = 0.35 + k * 0.35;
+      } else {
+        const k = Math.max(0, Math.min(1, (260 - closestDist) / 110));
+        interval = 0.5 - k * 0.14;
+        urgency = k * 0.3;
+      }
+      this.warningAudioTimer = Math.min(this.warningAudioTimer, interval);
       this.warningAudioTimer -= dt;
       if (this.warningAudioTimer <= 0) {
-        this.warningAudioTimer = closestDist < 80 ? 0.22 : 0.48;
-        this.audio.playIncomingWarning();
+        this.warningAudioTimer = interval;
+        this.audio.playIncomingWarning(urgency);
       }
     } else {
       this.warningAudioTimer = 0;
@@ -1884,30 +1934,63 @@ export class Simulation {
 
     this.space.playerRig.cockpitAnchor.getWorldPosition(this.tmpVecA);
     this.space.playerRig.chaseAnchor.getWorldPosition(this.tmpVecB);
-    this.camera.position.lerpVectors(this.tmpVecA, this.tmpVecB, this.viewBlend);
+
+    const isBackflipLoop = this.rollTimer > 0 && this.rollMode === 'BACKFLIP';
+    let backflipFovBoost = 0;
+
+    if (isBackflipLoop && this.viewBlend > 0.01) {
+      // Star Fox 64-style 3rd-person Somersault camera:
+      // Pulls back & slightly to the side, stays upright, and pans up to track the looping fighter
+      const t = 1 - this.rollTimer / this.rollDuration;
+      const env = Math.pow(Math.sin(t * Math.PI), 0.78);
+      backflipFovBoost = 8 * env * this.viewBlend;
+
+      this.tmpCamPos
+        .set(this.loopSideSign * 19, 11, 52 - 18 * t)
+        .applyQuaternion(this.loopBaseQuat)
+        .add(this.loopBasePos);
+      this.tmpVecB.lerp(this.tmpCamPos, env);
+
+      this.camera.position.lerpVectors(this.tmpVecA, this.tmpVecB, this.viewBlend);
+
+      // Upright tracking orientation for 3P
+      this.tmpLoopUp.set(0, 1, 0).applyQuaternion(this.loopBaseQuat);
+      this.tmpCamTarget.copy(this.playerPos);
+      this.tmpMatrix.lookAt(this.tmpVecB, this.tmpCamTarget, this.tmpLoopUp);
+      this.tmpQuatB.setFromRotationMatrix(this.tmpMatrix);
+      this.tmpQuatB.slerpQuaternions(this.loopBaseQuat, this.tmpQuatB, env);
+
+      // Normal 1P cockpit orientation (pitches with the fighter through the loop)
+      this.tmpQuatA.setFromAxisAngle(this.axisX, this.rollPitchAngle);
+      this.camera.quaternion.copy(this.playerQuat).multiply(this.tmpQuatA);
+      this.camera.quaternion.slerp(this.tmpQuatB, this.viewBlend);
+    } else {
+      this.camera.position.lerpVectors(this.tmpVecA, this.tmpVecB, this.viewBlend);
+
+      // Apply full 360 side roll or 1P backflip rigidly to cockpit camera, and lighter bank during steering
+      this.camera.quaternion.copy(this.playerQuat);
+      const cockpitWeight = 1 - this.viewBlend;
+      if (cockpitWeight > 0.01) {
+        if (isBackflipLoop) {
+          this.tmpQuatA.setFromAxisAngle(this.axisX, this.rollPitchAngle * cockpitWeight);
+          this.camera.quaternion.multiply(this.tmpQuatA);
+        } else {
+          const camRoll =
+            (this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank * 0.14) * cockpitWeight;
+          this.tmpQuatA.setFromAxisAngle(this.axisZ, camRoll);
+          this.camera.quaternion.multiply(this.tmpQuatA);
+        }
+      }
+    }
 
     if (this.shakeTimer > 0) {
       this.camera.position.x += (Math.random() - 0.5) * this.shakeIntensity * 0.55;
       this.camera.position.y += (Math.random() - 0.5) * this.shakeIntensity * 0.55;
     }
 
-    // Apply full 360 side roll or backflip rigidly to 1P camera, and lighter bank during steering
-    this.camera.quaternion.copy(this.playerQuat);
-    const cockpitWeight = 1 - this.viewBlend;
-    if (cockpitWeight > 0.01) {
-      if (this.rollTimer > 0 && this.rollMode === 'BACKFLIP') {
-        this.tmpQuatA.setFromAxisAngle(this.axisX, this.rollPitchAngle * cockpitWeight);
-        this.camera.quaternion.multiply(this.tmpQuatA);
-      } else {
-        const camRoll =
-          (this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank * 0.14) * cockpitWeight;
-        this.tmpQuatA.setFromAxisAngle(this.axisZ, camRoll);
-        this.camera.quaternion.multiply(this.tmpQuatA);
-      }
-    }
-
     const baseFov = this.settings.fov;
-    const targetFov = baseFov + this.viewBlend * 4 + (this.boostActive ? 11 : 0);
+    const targetFov =
+      baseFov + this.viewBlend * 4 + (this.boostActive ? 11 : 0) + backflipFovBoost;
     this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 8);
     this.camera.updateProjectionMatrix();
   }

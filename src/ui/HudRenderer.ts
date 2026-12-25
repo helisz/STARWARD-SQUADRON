@@ -149,16 +149,16 @@ export class HudRenderer {
 
     // 3 proximity tiers (all clearly blinking, accelerating as missile closes in):
     // - Far (> 150m): white, slow blink (360ms)
-    // - Mid (75m..150m): orange, medium-fast blink (160ms)
-    // - Critical (<= 75m): red, very fast urgent blink (65ms) — ROLL triggers DODGE!
+    // - Mid (75m..150m): orange, brisk blink (140ms)
+    // - Critical (<= 75m): red, very fast urgent blink (60ms) — ROLL triggers DODGE!
     let color = '#ffffff';
     let visible = Math.floor(now / 360) % 2 === 0;
     if (dist <= 75) {
-      color = '#ff384d';
-      visible = Math.floor(now / 65) % 2 === 0;
+      color = '#ff2e44';
+      visible = Math.floor(now / 60) % 2 === 0;
     } else if (dist <= 150) {
       color = '#ff9f43';
-      visible = Math.floor(now / 160) % 2 === 0;
+      visible = Math.floor(now / 140) % 2 === 0;
     }
 
     // Halfway between reticle and top of screen
