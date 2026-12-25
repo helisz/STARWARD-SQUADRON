@@ -33,9 +33,12 @@ export class SpaceScene {
   public readonly capitalShip: THREE.Group;
   public readonly asteroids: AsteroidData[] = [];
   public readonly sunPos = new THREE.Vector3(2170, 1190, -2730);
-  public readonly wingTipLeftLocal = new THREE.Vector3(-3.45, 0, 1.35);
-  public readonly wingTipRightLocal = new THREE.Vector3(3.45, 0, 1.35);
-  public readonly centerTailLocal = new THREE.Vector3(0, 0, 3.25);
+  public readonly wingTipLocals: THREE.Vector3[] = [
+    new THREE.Vector3(-3.39, 0.77, 2.37),
+    new THREE.Vector3(3.39, 0.77, 2.37),
+    new THREE.Vector3(-3.37, -0.53, 2.08),
+    new THREE.Vector3(3.37, -0.53, 2.08),
+  ];
 
   public readonly laserMesh: THREE.InstancedMesh;
   public readonly laserCoreMesh: THREE.InstancedMesh;
@@ -46,9 +49,7 @@ export class SpaceScene {
   public readonly shockwaveMesh: THREE.InstancedMesh;
   public readonly dustMesh: THREE.InstancedMesh;
   public readonly asteroidMesh: THREE.InstancedMesh;
-  public readonly trailLeft: THREE.Mesh;
-  public readonly trailRight: THREE.Mesh;
-  public readonly trailCenter: THREE.Mesh;
+  public readonly trailRibbons: THREE.Mesh[];
   public readonly fxLightA: THREE.PointLight;
   public readonly fxLightB: THREE.PointLight;
   public readonly hemiLight: THREE.HemisphereLight;
@@ -371,11 +372,14 @@ export class SpaceScene {
     this.shockwaveMesh.count = 0;
     this.scene.add(this.shockwaveMesh);
 
-    // Ace Combat wingtip vapor contrails & center engine afterburner ribbon (subtle & transparent)
-    this.trailLeft = this.createTrailRibbon(0xa6e4ff, 0.26);
-    this.trailRight = this.createTrailRibbon(0xa6e4ff, 0.26);
-    this.trailCenter = this.createTrailRibbon(0xffa852, 0.34);
-    this.scene.add(this.trailLeft, this.trailRight, this.trailCenter);
+    // 4 ultra-thin, subtle translucent wingtip contrails (no floating center trail)
+    this.trailRibbons = [
+      this.createTrailRibbon(0xb8ebff, 0.22),
+      this.createTrailRibbon(0xb8ebff, 0.22),
+      this.createTrailRibbon(0xb8ebff, 0.22),
+      this.createTrailRibbon(0xb8ebff, 0.22),
+    ];
+    this.scene.add(...this.trailRibbons);
   }
 
   private enhanceGlbMaterials(root: THREE.Object3D): void {
@@ -438,9 +442,6 @@ export class SpaceScene {
           model.position.sub(center);
           model.updateMatrixWorld(true);
 
-          const finalBox = new THREE.Box3().setFromObject(model);
-          const finalSize = finalBox.getSize(new THREE.Vector3());
-
           // Clear procedural hull meshes & thruster lists
           while (this.playerRig.hullGroup.children.length > 0) {
             this.playerRig.hullGroup.remove(this.playerRig.hullGroup.children[0]);
@@ -450,50 +451,46 @@ export class SpaceScene {
 
           this.playerRig.hullGroup.add(model);
 
-          // Add 4 aligned thruster flames + white plasma cores at the rear engine nozzles
+          // Exact vertex-measured 4 engine nozzle centers & openings (radius ~0.175)
           const flameOuterMat = new THREE.MeshBasicMaterial({
             color: 0xff7b2e,
             transparent: true,
             opacity: 0.9,
           });
           const flameCoreMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc });
-          const rearZ = finalBox.max.z - finalSize.z * 0.08;
-          const engX = finalSize.x * 0.145;
-          const engY = finalSize.y * 0.14;
 
-          const nozzleCoords: [number, number][] = [
-            [-engX, engY],
-            [-engX, -engY],
-            [engX, engY],
-            [engX, -engY],
+          const nozzleCoords: [number, number, number][] = [
+            [-0.776, 0.63, 3.32],
+            [0.776, 0.631, 3.32],
+            [-0.774, -0.409, 3.32],
+            [0.774, -0.407, 3.32],
           ];
-          nozzleCoords.forEach(([nx, ny], idx) => {
+          nozzleCoords.forEach(([nx, ny, nz], idx) => {
             const socket = new THREE.Object3D();
             socket.name = `socket_thruster_0${idx + 1}`;
-            socket.position.set(nx, ny, rearZ);
+            socket.position.set(nx, ny, nz);
             this.playerRig.hullGroup.add(socket);
 
-            const flameGeo = new THREE.ConeGeometry(0.19, 1.45, 8);
+            const flameGeo = new THREE.ConeGeometry(0.17, 1.38, 10);
             flameGeo.rotateX(Math.PI / 2);
             const flame = new THREE.Mesh(flameGeo, flameOuterMat);
-            flame.position.set(0, 0, 0.72);
+            flame.position.set(0, 0, 0.69);
             socket.add(flame);
             this.playerRig.thrusterFlames.push(flame);
 
-            const coreGeo = new THREE.ConeGeometry(0.095, 0.95, 8);
+            const coreGeo = new THREE.ConeGeometry(0.09, 0.88, 10);
             coreGeo.rotateX(Math.PI / 2);
             const core = new THREE.Mesh(coreGeo, flameCoreMat);
-            core.position.set(0, 0, 0.46);
+            core.position.set(0, 0, 0.44);
             socket.add(core);
             this.playerRig.thrusterCores.push(core);
           });
 
-          // Align wingtip contrails & center engine trail to the actual GLB silhouette
-          const wingX = finalSize.x * 0.485;
-          const wingZ = finalBox.max.z - finalSize.z * 0.24;
-          this.wingTipLeftLocal.set(-wingX, 0, wingZ);
-          this.wingTipRightLocal.set(wingX, 0, wingZ);
-          this.centerTailLocal.set(0, 0, rearZ + 0.35);
+          // Exact vertex-measured 4 X-wing trailing wingtip contrail anchors
+          this.wingTipLocals[0].set(-3.39, 0.77, 2.37);
+          this.wingTipLocals[1].set(3.39, 0.77, 2.37);
+          this.wingTipLocals[2].set(-3.37, -0.53, 2.08);
+          this.wingTipLocals[3].set(3.37, -0.53, 2.08);
 
           progress[0] = 1;
           emitProgress('INTERCEPTOR ONLINE');
@@ -512,7 +509,7 @@ export class SpaceScene {
       );
     });
 
-    // 2. Dreadnought Capital Ship GLB + Giant Rear Thruster Nozzles
+    // 2. Dreadnought Capital Ship GLB + Option A 7-Nozzle Star Destroyer Stern Array
     const loadDreadnought = new Promise<void>((resolve) => {
       loader.load(
         `${base}models/dreadnought.glb`,
@@ -536,9 +533,6 @@ export class SpaceScene {
           model.position.sub(center);
           model.updateMatrixWorld(true);
 
-          const finalBox = new THREE.Box3().setFromObject(model);
-          const finalSize = finalBox.getSize(new THREE.Vector3());
-
           // Hide only old procedural hull meshes, keeping boss interactive parts & beacons
           const keep = new Set<THREE.Object3D>([
             ...this.capitalRig.shieldDomes,
@@ -554,62 +548,64 @@ export class SpaceScene {
 
           this.capitalRig.group.add(model);
 
-          // Add 5 GIANT rear thruster nozzles with glowing cyan-blue plasma exhausts
+          // Option A: Classic 3 Giant Main + 4 Flanking Secondary Thrusters embedded flush in the V-shaped stern
           const nozzleMetal = new THREE.MeshStandardMaterial({
             color: 0x3b485e,
-            roughness: 0.38,
-            metalness: 0.82,
-            envMapIntensity: 1.4,
+            roughness: 0.36,
+            metalness: 0.84,
+            envMapIntensity: 1.45,
           });
           const rimGlowMat = new THREE.MeshBasicMaterial({ color: 0x52e8ff });
           const coreGlowMat = new THREE.MeshBasicMaterial({ color: 0xe6fbff });
           const plumeMat = new THREE.MeshBasicMaterial({
             color: 0x38d2ff,
             transparent: true,
-            opacity: 0.45,
+            opacity: 0.42,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
           });
 
-          const sternZ = finalBox.max.z - finalSize.z * 0.025;
-          const halfW = finalSize.x * 0.34;
-          const nozzleLayout: { x: number; y: number; r: number }[] = [
-            { x: 0, y: 0, r: 12.5 },
-            { x: -halfW * 0.56, y: 1.5, r: 9.2 },
-            { x: halfW * 0.56, y: 1.5, r: 9.2 },
-            { x: -halfW, y: -1.0, r: 6.8 },
-            { x: halfW, y: -1.0, r: 6.8 },
+          const nozzleLayout: { x: number; y: number; z: number; r: number }[] = [
+            // 3 Giant Main Thrusters
+            { x: 0, y: -9.5, z: 103.5, r: 9.5 },
+            { x: -20.5, y: -10.0, z: 102.0, r: 8.5 },
+            { x: 20.5, y: -10.0, z: 102.0, r: 8.5 },
+            // 4 Secondary Flanking Thrusters (inner-lower pair + outer V-taper pair)
+            { x: -10.5, y: -16.5, z: 103.0, r: 4.2 },
+            { x: 10.5, y: -16.5, z: 103.0, r: 4.2 },
+            { x: -36.5, y: -11.0, z: 99.5, r: 5.0 },
+            { x: 36.5, y: -11.0, z: 99.5, r: 5.0 },
           ];
 
           for (const n of nozzleLayout) {
             const pod = new THREE.Group();
-            pod.position.set(n.x, n.y, sternZ);
+            pod.position.set(n.x, n.y, n.z);
 
-            // Heavy armored bell nozzle
-            const bellGeo = new THREE.CylinderGeometry(n.r * 0.78, n.r, n.r * 0.85, 16);
+            // Heavy armored bell nozzle recessed cleanly into the stern bulkhead
+            const bellGeo = new THREE.CylinderGeometry(n.r * 0.78, n.r, n.r * 0.9, 18);
             bellGeo.rotateX(Math.PI / 2);
             const bell = new THREE.Mesh(bellGeo, nozzleMetal);
-            bell.position.z = n.r * 0.3;
+            bell.position.z = n.r * 0.25;
             pod.add(bell);
 
             // Glowing cyan plasma inner ring
-            const ringGeo = new THREE.CylinderGeometry(n.r * 0.72, n.r * 0.72, 1.4, 16);
+            const ringGeo = new THREE.CylinderGeometry(n.r * 0.74, n.r * 0.74, 1.4, 18);
             ringGeo.rotateX(Math.PI / 2);
             const ring = new THREE.Mesh(ringGeo, rimGlowMat);
-            ring.position.z = n.r * 0.68;
+            ring.position.z = n.r * 0.66;
             pod.add(ring);
 
             // Hot white-cyan core disc
-            const coreGeo = new THREE.CircleGeometry(n.r * 0.52, 16);
+            const coreGeo = new THREE.CircleGeometry(n.r * 0.54, 18);
             const core = new THREE.Mesh(coreGeo, coreGlowMat);
-            core.position.z = n.r * 0.78;
+            core.position.z = n.r * 0.76;
             pod.add(core);
 
-            // Giant additive plasma exhaust cone
-            const plumeGeo = new THREE.ConeGeometry(n.r * 0.72, n.r * 3.8, 16);
+            // Giant additive plasma exhaust cone pointing along +Z
+            const plumeGeo = new THREE.ConeGeometry(n.r * 0.72, n.r * 3.6, 18);
             plumeGeo.rotateX(Math.PI / 2);
             const plume = new THREE.Mesh(plumeGeo, plumeMat);
-            plume.position.z = n.r * 0.78 + n.r * 1.9;
+            plume.position.z = n.r * 0.76 + n.r * 1.8;
             pod.add(plume);
 
             this.capitalRig.group.add(pod);

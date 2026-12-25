@@ -224,13 +224,9 @@ export class Simulation {
   private readonly explosions: ExplosionParticle[] = [];
   private readonly shockwaves: ShockwaveRing[] = [];
   private readonly debrisPool: DebrisShard[] = [];
-  private readonly trailLeftPts: THREE.Vector3[] = [];
-  private readonly trailRightPts: THREE.Vector3[] = [];
-  private readonly trailCenterPts: THREE.Vector3[] = [];
+  private readonly trailPts: THREE.Vector3[][] = [[], [], [], []];
   private trailSampleTimer = 0;
-  private readonly trailTipL = new THREE.Vector3();
-  private readonly trailTipR = new THREE.Vector3();
-  private readonly trailTipC = new THREE.Vector3();
+  private readonly tmpTrailTip = new THREE.Vector3();
   private readonly trailSideVec = new THREE.Vector3();
 
   // Reusable math scratch
@@ -348,10 +344,10 @@ export class Simulation {
         scale: 1,
       });
     }
-    for (let i = 0; i < TRAIL_POINTS; i += 1) {
-      this.trailLeftPts.push(new THREE.Vector3(0, 8, 95));
-      this.trailRightPts.push(new THREE.Vector3(0, 8, 95));
-      this.trailCenterPts.push(new THREE.Vector3(0, 8, 95));
+    for (let t = 0; t < 4; t += 1) {
+      for (let i = 0; i < TRAIL_POINTS; i += 1) {
+        this.trailPts[t].push(new THREE.Vector3(0, 8, 95));
+      }
     }
 
     this.hudSnapshot = {
@@ -1831,50 +1827,45 @@ export class Simulation {
   }
 
   private resetTrailsToPlayer(): void {
-    for (let i = 0; i < TRAIL_POINTS; i += 1) {
-      this.trailLeftPts[i].copy(this.playerPos);
-      this.trailRightPts[i].copy(this.playerPos);
-      this.trailCenterPts[i].copy(this.playerPos);
+    for (let t = 0; t < 4; t += 1) {
+      const pts = this.trailPts[t];
+      for (let i = 0; i < TRAIL_POINTS; i += 1) {
+        pts[i].copy(this.playerPos);
+      }
+      this.updateTrailRibbonMesh(this.space.trailRibbons[t], pts, 0.01);
     }
-    this.updateTrailRibbonMesh(this.space.trailLeft, this.trailLeftPts, 0.01);
-    this.updateTrailRibbonMesh(this.space.trailRight, this.trailRightPts, 0.01);
-    this.updateTrailRibbonMesh(this.space.trailCenter, this.trailCenterPts, 0.01);
   }
 
   private updateTrails(dt: number): void {
     const showTrails = this.viewBlend > 0.35;
-    this.space.trailLeft.visible = showTrails;
-    this.space.trailRight.visible = showTrails;
-    this.space.trailCenter.visible = showTrails;
+    for (let t = 0; t < 4; t += 1) {
+      this.space.trailRibbons[t].visible = showTrails;
+    }
 
-    // Sample world wingtip and nozzle positions anchored to the rolled hullGroup
     const hull = this.space.playerRig.hullGroup;
     hull.updateWorldMatrix(true, false);
-    this.trailTipL.copy(this.space.wingTipLeftLocal).applyMatrix4(hull.matrixWorld);
-    this.trailTipR.copy(this.space.wingTipRightLocal).applyMatrix4(hull.matrixWorld);
-    this.trailTipC.copy(this.space.centerTailLocal).applyMatrix4(hull.matrixWorld);
 
     this.trailSampleTimer += dt;
-    if (this.trailSampleTimer >= 0.018) {
+    const shiftHistory = this.trailSampleTimer >= 0.018;
+    if (shiftHistory) {
       this.trailSampleTimer = 0;
-      for (let i = TRAIL_POINTS - 1; i > 0; i -= 1) {
-        this.trailLeftPts[i].copy(this.trailLeftPts[i - 1]);
-        this.trailRightPts[i].copy(this.trailRightPts[i - 1]);
-        this.trailCenterPts[i].copy(this.trailCenterPts[i - 1]);
+    }
+
+    const wingWidth = this.rollTimer > 0 || this.boostActive ? 0.105 : 0.06;
+
+    for (let t = 0; t < 4; t += 1) {
+      const pts = this.trailPts[t];
+      if (shiftHistory) {
+        for (let i = TRAIL_POINTS - 1; i > 0; i -= 1) {
+          pts[i].copy(pts[i - 1]);
+        }
+      }
+      this.tmpTrailTip.copy(this.space.wingTipLocals[t]).applyMatrix4(hull.matrixWorld);
+      pts[0].copy(this.tmpTrailTip);
+      if (showTrails) {
+        this.updateTrailRibbonMesh(this.space.trailRibbons[t], pts, wingWidth);
       }
     }
-    // Always keep head glued to wingtips/engine for zero-lag curves during loops & barrel rolls
-    this.trailLeftPts[0].copy(this.trailTipL);
-    this.trailRightPts[0].copy(this.trailTipR);
-    this.trailCenterPts[0].copy(this.trailTipC);
-
-    if (!showTrails) return;
-
-    const wingWidth = this.rollTimer > 0 || this.boostActive ? 0.13 : 0.075;
-    const centerWidth = this.boostActive ? 0.34 : 0.16;
-    this.updateTrailRibbonMesh(this.space.trailLeft, this.trailLeftPts, wingWidth);
-    this.updateTrailRibbonMesh(this.space.trailRight, this.trailRightPts, wingWidth);
-    this.updateTrailRibbonMesh(this.space.trailCenter, this.trailCenterPts, centerWidth);
   }
 
   private updateTrailRibbonMesh(mesh: THREE.Mesh, pts: THREE.Vector3[], baseWidth: number): void {
