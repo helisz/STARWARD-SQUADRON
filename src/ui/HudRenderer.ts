@@ -31,19 +31,29 @@ export class HudRenderer {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
 
+    // Boost radial speed lines
+    if (snap.boostActive) {
+      this.drawSpeedLines();
+    }
+
     // Shield hit vignette
     if (snap.shieldHitTimer > 0) {
-      const alpha = Math.min(0.28, snap.shieldHitTimer * 0.9);
-      ctx.strokeStyle = `rgba(82, 232, 255, ${alpha})`;
+      const alpha = Math.min(0.32, snap.shieldHitTimer * 0.95);
+      ctx.strokeStyle = `rgba(72, 229, 255, ${alpha})`;
       ctx.lineWidth = 10;
       ctx.strokeRect(5, 5, this.width - 10, this.height - 10);
     }
 
-    // Enemy screen markers + lead indicators
+    // Enemy & boss part markers + lead indicators
     this.drawMarkers(snap);
 
-    // Center reticle & weapon heat arc
+    // Center reticle & weapon heat bar
     this.drawReticle(snap);
+
+    // Incoming missile warning indicator
+    if (snap.incomingMissile) {
+      this.drawIncomingWarning(snap);
+    }
 
     // View-specific HUD overlay
     if (snap.viewBlend < 0.5) {
@@ -52,12 +62,17 @@ export class HudRenderer {
       this.drawChaseHud(snap);
     }
 
-    // Wave banner
+    // Capital ship boss HP bar
+    if (snap.bossStage !== 'NONE') {
+      this.drawBossBar(snap);
+    }
+
+    // Wave / stage banner
     if (snap.bannerTimer > 0 && snap.bannerText) {
       const alpha = Math.min(1, snap.bannerTimer);
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = 'bold 16px "Press Start 2P", monospace';
+      ctx.font = 'bold 14px "Press Start 2P", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#07111f';
       ctx.fillText(snap.bannerText, this.width * 0.5 + 2, this.height * 0.24 + 2);
@@ -67,33 +82,122 @@ export class HudRenderer {
     }
   }
 
+  private drawSpeedLines(): void {
+    const ctx = this.ctx;
+    const cx = this.width * 0.5;
+    const cy = this.height * 0.5;
+    const maxR = Math.hypot(cx, cy);
+    const t = performance.now() * 0.015;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(130, 232, 255, 0.34)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 16; i += 1) {
+      const a = (i / 16) * Math.PI * 2 + Math.sin(t * 0.1 + i) * 0.04;
+      const inner = maxR * (0.48 + ((i * 7 + t) % 10) * 0.025);
+      const outer = maxR * 0.98;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+      ctx.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawIncomingWarning(snap: HudSnapshot): void {
+    const ctx = this.ctx;
+    const cx = this.width * 0.5;
+    const cy = this.height * 0.5;
+    const blink = Math.floor(performance.now() / 120) % 2 === 0;
+
+    // Alert badge
+    ctx.save();
+    ctx.font = 'bold 10px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = blink ? '#ff384d' : '#ffdd57';
+    ctx.fillText('! MISSILE !', cx, cy + 54);
+
+    // Directional chevron pointing toward threat
+    const r = 64;
+    const ax = cx + Math.cos(snap.incomingMissileAngle) * r;
+    const ay = cy + Math.sin(snap.incomingMissileAngle) * r;
+    ctx.translate(ax, ay);
+    ctx.rotate(snap.incomingMissileAngle);
+    ctx.fillStyle = blink ? '#ff384d' : '#ff9f43';
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(-6, -7);
+    ctx.lineTo(-3, 0);
+    ctx.lineTo(-6, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawBossBar(snap: HudSnapshot): void {
+    const ctx = this.ctx;
+    const w = Math.min(340, this.width * 0.62);
+    const x = Math.round((this.width - w) * 0.5);
+    const y = 52;
+
+    ctx.font = '8px "Silkscreen", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffdd57';
+    ctx.fillText(snap.bossLabel, this.width * 0.5, y - 4);
+
+    ctx.fillStyle = 'rgba(8, 12, 24, 0.85)';
+    ctx.fillRect(x, y, w, 10);
+    ctx.strokeStyle = '#ff44aa';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, y, w, 10);
+
+    const barCol =
+      snap.bossStage === 'SHIELD_DOMES'
+        ? '#ff44aa'
+        : snap.bossStage === 'TURRETS'
+          ? '#ffaa2b'
+          : '#3be8ff';
+    ctx.fillStyle = barCol;
+    ctx.fillRect(x + 2, y + 2, Math.round((w - 4) * Math.max(0, Math.min(1, snap.bossHpRatio))), 6);
+  }
+
   private drawMarkers(snap: HudSnapshot): void {
     const ctx = this.ctx;
     const w = this.width;
     const h = this.height;
 
     for (const m of snap.markers) {
+      const isBoss = m.kind === 'shield_dome' || m.kind === 'turret' || m.kind === 'reactor';
+      const baseColor =
+        m.isLocked
+          ? '#ffdd57'
+          : m.kind === 'shield_dome'
+            ? '#ff44aa'
+            : m.kind === 'turret' || m.kind === 'gunboat'
+              ? '#ffaa2b'
+              : m.kind === 'reactor'
+                ? '#3be8ff'
+                : '#ff4d5e';
+
       if (!m.inFront) {
-        // Off-screen directional pip clamped to edge
         const dx = (m.x - 0.5) * -1;
         const dy = (m.y - 0.5) * -1;
         const angle = Math.atan2(dy, dx);
         const rx = w * 0.5 + Math.cos(angle) * Math.min(w * 0.42, 220);
         const ry = h * 0.5 + Math.sin(angle) * Math.min(h * 0.36, 160);
-        ctx.fillStyle = m.kind === 'gunboat' ? '#ffaa2b' : '#ff4d5e';
-        ctx.fillRect(Math.round(rx - 3), Math.round(ry - 3), 6, 6);
+        ctx.fillStyle = baseColor;
+        const s = isBoss ? 8 : 6;
+        ctx.fillRect(Math.round(rx - s / 2), Math.round(ry - s / 2), s, s);
         continue;
       }
 
       const px = Math.round(m.x * w);
       const py = Math.round(m.y * h);
-      if (px < -20 || px > w + 20 || py < -20 || py > h + 20) continue;
+      if (px < -24 || px > w + 24 || py < -24 || py > h + 24) continue;
 
-      const size = m.isLocked ? 15 : 10;
-      ctx.strokeStyle = m.isLocked ? '#ffdd57' : m.kind === 'gunboat' ? '#ff9f43' : '#ff4d5e';
-      ctx.lineWidth = m.isLocked ? 2 : 1.5;
+      const size = m.isLocked ? 16 : isBoss ? 14 : 10;
+      ctx.strokeStyle = baseColor;
+      ctx.lineWidth = m.isLocked || isBoss ? 2 : 1.5;
 
-      // Bracket box
       const c = 4;
       ctx.beginPath();
       ctx.moveTo(px - size, py - size + c);
@@ -110,15 +214,15 @@ export class HudRenderer {
       ctx.lineTo(px + size, py + size - c);
       ctx.stroke();
 
-      // Tiny HP bar
-      const bw = 18;
-      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      // HP bar
+      const bw = isBoss ? 28 : 18;
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
       ctx.fillRect(px - bw / 2, py + size + 3, bw, 3);
-      ctx.fillStyle = m.kind === 'gunboat' ? '#ffaa2b' : '#ff4d5e';
+      ctx.fillStyle = baseColor;
       ctx.fillRect(px - bw / 2, py + size + 3, Math.round(bw * m.hpRatio), 3);
 
       // Lead prediction circle
-      if (m.distance < 260) {
+      if (!isBoss && m.distance < 270) {
         const lx = Math.round(m.leadX * w);
         const ly = Math.round(m.leadY * h);
         ctx.strokeStyle = m.isLocked ? '#52ff9b' : 'rgba(82, 255, 155, 0.55)';
@@ -128,14 +232,13 @@ export class HudRenderer {
         ctx.stroke();
       }
 
-      // Lock-on diamond + distance text
-      if (m.isLocked) {
+      if (m.isLocked || isBoss) {
         ctx.save();
         ctx.font = '8px "Silkscreen", monospace';
         ctx.textAlign = 'center';
-        ctx.fillStyle = m.lockProgress >= 0.99 ? '#52ff9b' : '#ffdd57';
-        const tag = m.lockProgress >= 0.99 ? `LOCK ${Math.round(m.distance)}M` : `${Math.round(m.distance)}M`;
-        ctx.fillText(tag, px, py - size - 6);
+        ctx.fillStyle = m.lockProgress >= 0.99 ? '#52ff9b' : baseColor;
+        const prefix = m.label ? `${m.label} ` : m.lockProgress >= 0.99 ? 'LOCK ' : '';
+        ctx.fillText(`${prefix}${Math.round(m.distance)}M`, px, py - size - 6);
         ctx.restore();
       }
     }
@@ -149,7 +252,6 @@ export class HudRenderer {
     ctx.strokeStyle = snap.overheated ? '#ff4d5e' : '#52ff9b';
     ctx.lineWidth = 2;
 
-    // Crosshair arms
     ctx.beginPath();
     ctx.moveTo(cx - 14, cy);
     ctx.lineTo(cx - 6, cy);
@@ -161,11 +263,9 @@ export class HudRenderer {
     ctx.lineTo(cx, cy + 12);
     ctx.stroke();
 
-    // Center pip
     ctx.fillStyle = snap.lockTargetId !== null ? '#ffdd57' : '#ffffff';
     ctx.fillRect(cx - 1, cy - 1, 2, 2);
 
-    // Hit / kill marker X
     if (snap.hitMarkerTimer > 0 || snap.killMarkerTimer > 0) {
       ctx.strokeStyle = snap.killMarkerTimer > 0 ? '#ff4d5e' : '#ffffff';
       ctx.lineWidth = 2;
@@ -183,7 +283,6 @@ export class HudRenderer {
       ctx.stroke();
     }
 
-    // Weapon heat arc under reticle
     const barW = 46;
     const barY = cy + 20;
     ctx.fillStyle = 'rgba(6, 14, 28, 0.72)';
@@ -198,8 +297,7 @@ export class HudRenderer {
     const h = this.height;
     const cx = Math.round(w * 0.5);
 
-    // Top hard-edged metallic frame strip
-    ctx.fillStyle = 'rgba(12, 22, 38, 0.72)';
+    ctx.fillStyle = 'rgba(12, 22, 38, 0.74)';
     ctx.fillRect(0, 0, w, 26);
     ctx.fillStyle = '#385170';
     ctx.fillRect(0, 26, w, 2);
@@ -213,13 +311,15 @@ export class HudRenderer {
       16,
     );
 
-    // Center high-res circular radar aligned above lower 3D dashboard and clear of energy strip
     const radarR = Math.min(44, Math.max(32, Math.floor(h * 0.082)));
     const radarX = cx;
     const radarY = h - radarR - 58;
     this.drawRadar(radarX, radarY, radarR, snap);
 
-    // Left / right status gauges flanking the cockpit radar
+    // Side circular shield & hull dial indicators
+    this.drawMiniDial(radarX - radarR - 128, radarY, 15, snap.shield / snap.maxShield, '#48e5ff', 'S');
+    this.drawMiniDial(radarX + radarR + 128, radarY, 15, snap.boostEnergy, '#ffe066', 'E');
+
     this.drawGaugeBar(radarX - radarR - 108, radarY - 16, 94, 9, snap.shield / snap.maxShield, '#48e5ff', 'SHD');
     this.drawGaugeBar(radarX - radarR - 108, radarY + 4, 94, 9, snap.hull / snap.maxHull, '#ff9f43', 'HUL');
 
@@ -232,7 +332,9 @@ export class HudRenderer {
     const w = this.width;
     const h = this.height;
 
-    // Top-left compact telemetry
+    // Top-left wireframe ship damage paper-doll + telemetry
+    this.drawShipPaperDoll(34, 62, snap);
+
     ctx.font = '9px "Silkscreen", monospace';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#9be7ff';
@@ -248,25 +350,98 @@ export class HudRenderer {
       ctx.fillText('ROLL', 12, 34);
     }
 
-    // Top-center compact ship bars (away from bottom touch controls)
     const cx = Math.round(w * 0.5);
     this.drawGaugeBar(cx - 106, 12, 98, 8, snap.shield / snap.maxShield, '#48e5ff', 'SHD');
     this.drawGaugeBar(cx + 8, 12, 98, 8, snap.hull / snap.maxHull, '#ff9f43', 'HUL');
 
-    // Upper-right mini radar (clear below wave counter text)
     const radarR = Math.min(38, Math.max(28, Math.floor(Math.min(w, h) * 0.085)));
     const radarX = w - radarR - 14;
     const radarY = radarR + 72;
     this.drawRadar(radarX, radarY, radarR, snap);
 
-    // Mini energy indicator below top bars
     this.drawEnergyStrip(cx - 84, 28, snap);
+  }
+
+  private drawShipPaperDoll(cx: number, cy: number, snap: HudSnapshot): void {
+    const ctx = this.ctx;
+    const shdRatio = snap.shield / snap.maxShield;
+    const hullRatio = snap.hull / snap.maxHull;
+
+    ctx.save();
+    // Shield aura ring
+    if (shdRatio > 0) {
+      ctx.strokeStyle =
+        snap.shieldHitTimer > 0
+          ? '#ffffff'
+          : shdRatio > 0.5
+            ? 'rgba(72, 229, 255, 0.85)'
+            : 'rgba(255, 190, 59, 0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 22, 18, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Wireframe starfighter silhouette
+    ctx.strokeStyle =
+      hullRatio > 0.6 ? '#52ff9b' : hullRatio > 0.3 ? '#ffbe3b' : '#ff4d5e';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    // Nose & body
+    ctx.moveTo(cx, cy - 13);
+    ctx.lineTo(cx + 3, cy - 2);
+    ctx.lineTo(cx + 3, cy + 9);
+    ctx.lineTo(cx - 3, cy + 9);
+    ctx.lineTo(cx - 3, cy - 2);
+    ctx.closePath();
+    // Swept wings
+    ctx.moveTo(cx - 3, cy + 1);
+    ctx.lineTo(cx - 15, cy + 8);
+    ctx.lineTo(cx - 15, cy + 3);
+    ctx.lineTo(cx - 3, cy - 2);
+    ctx.moveTo(cx + 3, cy + 1);
+    ctx.lineTo(cx + 15, cy + 8);
+    ctx.lineTo(cx + 15, cy + 3);
+    ctx.lineTo(cx + 3, cy - 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawMiniDial(
+    cx: number,
+    cy: number,
+    r: number,
+    ratio: number,
+    color: string,
+    label: string,
+  ): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 16, 30, 0.8)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(155, 231, 255, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 1, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, ratio)));
+    ctx.stroke();
+
+    ctx.font = '8px "Silkscreen", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#eaf6ff';
+    ctx.fillText(label, cx, cy + 3);
+    ctx.restore();
   }
 
   private drawRadar(cx: number, cy: number, r: number, snap: HudSnapshot): void {
     const ctx = this.ctx;
     ctx.save();
-    ctx.fillStyle = 'rgba(6, 18, 32, 0.8)';
+    ctx.fillStyle = 'rgba(6, 18, 32, 0.82)';
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
@@ -275,7 +450,6 @@ export class HudRenderer {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Inner range ring + cross
     ctx.strokeStyle = 'rgba(56, 210, 255, 0.35)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -286,13 +460,15 @@ export class HudRenderer {
     ctx.lineTo(cx, cy + r);
     ctx.stroke();
 
-    // Blips
     for (const b of snap.radarBlips) {
       const bx = cx + b.x * (r - 5);
       const by = cy - b.y * (r - 5);
       if (b.kind === 'capital') {
         ctx.fillStyle = '#a0b9d6';
-        ctx.fillRect(Math.round(bx - 3), Math.round(by - 2), 6, 4);
+        ctx.fillRect(Math.round(bx - 4), Math.round(by - 2), 8, 4);
+      } else if (b.kind === 'boss_part') {
+        ctx.fillStyle = b.isLocked ? '#ffdd57' : '#ff44aa';
+        ctx.fillRect(Math.round(bx - 3), Math.round(by - 3), 6, 6);
       } else {
         ctx.fillStyle = b.isLocked ? '#ffdd57' : b.kind === 'gunboat' ? '#ff9f43' : '#ff4d5e';
         const s = b.kind === 'gunboat' ? 5 : 4;
@@ -300,7 +476,6 @@ export class HudRenderer {
       }
     }
 
-    // Player center chevron
     ctx.fillStyle = '#52ff9b';
     ctx.fillRect(cx - 2, cy - 2, 4, 4);
     ctx.restore();

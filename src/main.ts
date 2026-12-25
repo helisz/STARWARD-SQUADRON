@@ -30,16 +30,32 @@ const ui = new UIManager(uiRoot, settings, {
   onMainMenu: () => returnToMenu(),
   onToggleMute: () => toggleMute(),
   onSettingsChange: (next) => applySettings(next),
+  onPickUpgrade: (id) => {
+    audio.playUiClick();
+    sim.applyUpgrade(id);
+    screen = 'IN_GAME_HUD';
+    ui.setScreen(screen);
+  },
 });
 
-const sim = new Simulation(space, audio, settings, highScore, (result) => {
-  if (result.isNewBest) {
-    highScore = result.highScore;
-    saveHighScore(highScore);
-  }
-  screen = 'RESULT';
-  ui.showResult(result);
-});
+const sim = new Simulation(
+  space,
+  audio,
+  settings,
+  highScore,
+  (result) => {
+    if (result.isNewBest) {
+      highScore = result.highScore;
+      saveHighScore(highScore);
+    }
+    screen = 'RESULT';
+    ui.showResult(result);
+  },
+  (completedWave) => {
+    screen = 'UPGRADE';
+    ui.showUpgrades(completedWave);
+  },
+);
 
 function resizeAll(): void {
   const w = window.innerWidth;

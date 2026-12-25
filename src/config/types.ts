@@ -1,10 +1,65 @@
-export type GameScreen = 'BOOT' | 'MAIN_MENU' | 'IN_GAME_HUD' | 'PAUSE_MENU' | 'RESULT';
+export type GameScreen =
+  | 'BOOT'
+  | 'MAIN_MENU'
+  | 'IN_GAME_HUD'
+  | 'UPGRADE'
+  | 'PAUSE_MENU'
+  | 'RESULT';
 
 export type CameraView = 'COCKPIT' | 'CHASE';
 
 export type EnergyPreset = 'BAL' | 'WPN' | 'SHD' | 'ENG';
 
 export type ResolutionTier = '270p' | '360p';
+
+export type UpgradeId =
+  | 'rapid_blaster'
+  | 'overcharged_shield'
+  | 'extra_missiles'
+  | 'vector_thrusters'
+  | 'emp_amplifier';
+
+export interface UpgradeOption {
+  id: UpgradeId;
+  title: string;
+  desc: string;
+  accent: string;
+}
+
+export const UPGRADE_POOL: UpgradeOption[] = [
+  {
+    id: 'rapid_blaster',
+    title: 'RAPID BLASTER',
+    desc: '+25% FIRE RATE & COOLING',
+    accent: '#52ff9b',
+  },
+  {
+    id: 'overcharged_shield',
+    title: 'SHIELD BOOST',
+    desc: '+30 MAX SHIELD & FULL CHARGE',
+    accent: '#48e5ff',
+  },
+  {
+    id: 'extra_missiles',
+    title: 'MISSILE POD',
+    desc: '+2 MAX MSL & RELOAD +4',
+    accent: '#ffbe3b',
+  },
+  {
+    id: 'vector_thrusters',
+    title: 'VECTOR THRUST',
+    desc: '+18% SPEED & TURN AGILITY',
+    accent: '#ff9f43',
+  },
+  {
+    id: 'emp_amplifier',
+    title: 'EMP OVERDRIVE',
+    desc: '-35% EMP CD & +50% BLAST',
+    accent: '#c084fc',
+  },
+];
+
+export type BossStage = 'NONE' | 'SHIELD_DOMES' | 'TURRETS' | 'REACTOR_CORE';
 
 export interface GameSettings {
   muted: boolean;
@@ -33,9 +88,11 @@ export interface RadarBlip {
   x: number; // normalized -1..1 relative right
   y: number; // normalized -1..1 relative forward
   z: number; // normalized -1..1 relative up
-  kind: 'fighter' | 'gunboat' | 'capital' | 'missile';
+  kind: 'fighter' | 'gunboat' | 'capital' | 'missile' | 'boss_part';
   isLocked: boolean;
 }
+
+export type TargetKind = 'fighter' | 'gunboat' | 'shield_dome' | 'turret' | 'reactor';
 
 export interface ScreenMarker {
   x: number; // 0..1 screen normalized
@@ -45,9 +102,10 @@ export interface ScreenMarker {
   inFront: boolean;
   distance: number;
   hpRatio: number;
-  kind: 'fighter' | 'gunboat';
+  kind: TargetKind;
   isLocked: boolean;
   lockProgress: number; // 0..1
+  label?: string;
 }
 
 export interface HudSnapshot {
@@ -84,6 +142,11 @@ export interface HudSnapshot {
   shieldBreakFlash: number;
   lockTargetId: number | null;
   lockProgress: number;
+  incomingMissile: boolean;
+  incomingMissileAngle: number; // radians from screen center
+  bossStage: BossStage;
+  bossHpRatio: number; // 0..1 current stage HP
+  bossLabel: string;
   reticleX: number; // 0..1
   reticleY: number; // 0..1
   radarBlips: RadarBlip[];

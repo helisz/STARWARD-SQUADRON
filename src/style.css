@@ -360,6 +360,47 @@ body,
   margin-top: 4px;
 }
 
+.upgrade-panel {
+  width: min(560px, 95vw);
+}
+
+.upgrade-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.upgrade-card {
+  font-family: var(--font-ui);
+  background: rgba(10, 22, 42, 0.92);
+  border: 2px solid var(--border);
+  padding: 14px 10px;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+  box-shadow: 3px 3px 0 #030710;
+}
+
+.upgrade-card:active {
+  transform: translate(2px, 2px);
+  background: rgba(24, 48, 84, 0.96);
+}
+
+.upgrade-card strong {
+  font-family: var(--font-display);
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.upgrade-card span {
+  font-size: 9px;
+  color: var(--muted);
+}
+
 /* Touch-First Controls */
 .touch-controls {
   position: fixed;
@@ -370,22 +411,31 @@ body,
 
 .stick-zone {
   position: fixed;
-  left: max(14px, env(safe-area-inset-left));
-  bottom: max(18px, env(safe-area-inset-bottom));
-  width: 136px;
-  height: 136px;
+  left: 0;
+  bottom: 0;
+  width: 44vw;
+  max-width: 280px;
+  height: 55vh;
+  max-height: 300px;
   pointer-events: auto;
   touch-action: none;
 }
 
 .stick-base {
-  position: relative;
+  position: absolute;
+  left: max(24px, env(safe-area-inset-left));
+  bottom: max(28px, env(safe-area-inset-bottom));
   width: 112px;
   height: 112px;
-  margin: 12px;
   border-radius: 50%;
-  border: 2px solid rgba(56, 210, 255, 0.55);
-  background: rgba(8, 22, 42, 0.42);
+  border: 2px solid rgba(56, 210, 255, 0.45);
+  background: rgba(8, 22, 42, 0.34);
+  transition: opacity 0.1s;
+}
+
+.stick-base.active {
+  border-color: #52e8ff;
+  background: rgba(8, 26, 52, 0.56);
 }
 
 .stick-knob {

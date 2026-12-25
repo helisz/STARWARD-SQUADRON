@@ -4,12 +4,16 @@ import {
   createCapitalShip,
   createEnemyMesh,
   createPlayerShip,
+  type CapitalShipRig,
+  type EnemyMeshRig,
   type PlayerShipRig,
 } from './ShipFactory';
 
 export const MAX_LASERS = 160;
-export const MAX_MISSILES = 24;
-export const MAX_EXPLOSIONS = 280;
+export const MAX_MISSILES = 28;
+export const MAX_EXPLOSIONS = 300;
+export const MAX_SMOKE = 220;
+export const MAX_SHOCKWAVES = 16;
 export const DUST_COUNT = 220;
 export const ASTEROID_COUNT = 68;
 
@@ -22,18 +26,22 @@ export class SpaceScene {
   public readonly scene: THREE.Scene;
   public readonly textures: TexturePack;
   public readonly playerRig: PlayerShipRig;
+  public readonly capitalRig: CapitalShipRig;
   public readonly capitalShip: THREE.Group;
   public readonly asteroids: AsteroidData[] = [];
 
   public readonly laserMesh: THREE.InstancedMesh;
+  public readonly laserCoreMesh: THREE.InstancedMesh;
   public readonly missileMesh: THREE.InstancedMesh;
+  public readonly smokeMesh: THREE.InstancedMesh;
   public readonly explosionMesh: THREE.InstancedMesh;
+  public readonly shockwaveMesh: THREE.InstancedMesh;
   public readonly dustMesh: THREE.InstancedMesh;
   public readonly asteroidMesh: THREE.InstancedMesh;
   public readonly fxLightA: THREE.PointLight;
   public readonly fxLightB: THREE.PointLight;
 
-  private readonly enemyMeshes = new Map<number, THREE.Group>();
+  private readonly enemyRigs = new Map<number, EnemyMeshRig>();
   private readonly tmpMatrix = new THREE.Matrix4();
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpScale = new THREE.Vector3(1, 1, 1);
@@ -43,7 +51,7 @@ export class SpaceScene {
 
   constructor() {
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x060a18, 0.0011);
+    this.scene.fog = new THREE.FogExp2(0x060a18, 0.00105);
 
     this.textures = createTexturePack();
 
@@ -61,49 +69,60 @@ export class SpaceScene {
     // Distant ringed planet landmark for anti-disorientation reference
     const planet = new THREE.Mesh(
       new THREE.IcosahedronGeometry(145, 2),
-      new THREE.MeshLambertMaterial({ color: 0x3b638f }),
+      new THREE.MeshToonMaterial({
+        color: 0x3b638f,
+        gradientMap: this.textures.toonGradient,
+      }),
     );
     planet.position.set(-540, 180, -760);
     this.scene.add(planet);
 
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(190, 260, 24),
+      new THREE.RingGeometry(190, 265, 28),
       new THREE.MeshBasicMaterial({
-        color: 0x8ea9cc,
+        color: 0x99b8dc,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.48,
       }),
     );
     ring.position.copy(planet.position);
     ring.rotation.set(1.25, 0.2, 0.35);
     this.scene.add(ring);
 
-    // Hard-edged retro lighting (GDD rule #4)
-    const hemi = new THREE.HemisphereLight(0x88b4ff, 0x261838, 0.95);
+    // Hard-edged retro lighting + cool back rim light
+    const hemi = new THREE.HemisphereLight(0x88b8ff, 0x261838, 0.95);
     this.scene.add(hemi);
 
-    const dir = new THREE.DirectionalLight(0xfff1dc, 1.55);
+    const dir = new THREE.DirectionalLight(0xfff1dc, 1.6);
     dir.position.set(180, 260, 140);
     this.scene.add(dir);
 
-    this.fxLightA = new THREE.PointLight(0xffaa55, 0, 55, 1.5);
-    this.fxLightB = new THREE.PointLight(0x55e8ff, 0, 40, 1.5);
+    const rim = new THREE.DirectionalLight(0x4cb8ff, 0.65);
+    rim.position.set(-160, 60, -240);
+    this.scene.add(rim);
+
+    this.fxLightA = new THREE.PointLight(0xffaa55, 0, 65, 1.5);
+    this.fxLightB = new THREE.PointLight(0x55e8ff, 0, 45, 1.5);
     this.scene.add(this.fxLightA, this.fxLightB);
 
     // Player rig
     this.playerRig = createPlayerShip(this.textures);
     this.scene.add(this.playerRig.root);
 
-    // Capital ship landmark
-    this.capitalShip = createCapitalShip(this.textures);
+    // Capital ship landmark & boss
+    this.capitalRig = createCapitalShip(this.textures);
+    this.capitalShip = this.capitalRig.group;
     this.capitalShip.position.set(60, -18, -320);
     this.capitalShip.rotation.set(0.05, 0.42, -0.06);
     this.scene.add(this.capitalShip);
 
     // Asteroids InstancedMesh
     const astGeo = new THREE.DodecahedronGeometry(1, 0);
-    const astMat = new THREE.MeshLambertMaterial({ map: this.textures.asteroid });
+    const astMat = new THREE.MeshToonMaterial({
+      map: this.textures.asteroid,
+      gradientMap: this.textures.toonGradient,
+    });
     this.asteroidMesh = new THREE.InstancedMesh(astGeo, astMat, ASTEROID_COUNT);
     this.asteroidMesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
     this.populateAsteroids();
@@ -127,21 +146,36 @@ export class SpaceScene {
     this.dustMesh.instanceMatrix.needsUpdate = true;
     this.scene.add(this.dustMesh);
 
-    // Pooled laser bolts
-    const laserGeo = new THREE.BoxGeometry(0.24, 0.24, 6.2);
+    // Dual-layer high-contrast laser bolts (colored sheath + bright white core)
+    const laserGeo = new THREE.BoxGeometry(0.32, 0.32, 6.8);
     const laserMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.laserMesh = new THREE.InstancedMesh(laserGeo, laserMat, MAX_LASERS);
     this.laserMesh.frustumCulled = false;
     this.laserMesh.count = 0;
     this.scene.add(this.laserMesh);
 
+    const laserCoreGeo = new THREE.BoxGeometry(0.14, 0.14, 5.6);
+    const laserCoreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    this.laserCoreMesh = new THREE.InstancedMesh(laserCoreGeo, laserCoreMat, MAX_LASERS);
+    this.laserCoreMesh.frustumCulled = false;
+    this.laserCoreMesh.count = 0;
+    this.scene.add(this.laserCoreMesh);
+
     // Pooled missiles
-    const mslGeo = new THREE.BoxGeometry(0.45, 0.45, 2.2);
+    const mslGeo = new THREE.BoxGeometry(0.5, 0.5, 2.4);
     const mslMat = new THREE.MeshBasicMaterial({ color: 0xffd15c });
     this.missileMesh = new THREE.InstancedMesh(mslGeo, mslMat, MAX_MISSILES);
     this.missileMesh.frustumCulled = false;
     this.missileMesh.count = 0;
     this.scene.add(this.missileMesh);
+
+    // Pooled missile smoke cubes
+    const smokeGeo = new THREE.BoxGeometry(0.7, 0.7, 0.7);
+    const smokeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    this.smokeMesh = new THREE.InstancedMesh(smokeGeo, smokeMat, MAX_SMOKE);
+    this.smokeMesh.frustumCulled = false;
+    this.smokeMesh.count = 0;
+    this.scene.add(this.smokeMesh);
 
     // Pooled 3-stage pixel explosion cubes
     const expGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -150,10 +184,24 @@ export class SpaceScene {
     this.explosionMesh.frustumCulled = false;
     this.explosionMesh.count = 0;
     this.scene.add(this.explosionMesh);
+
+    // Pooled expanding shockwave rings
+    const ringGeo = new THREE.RingGeometry(0.78, 1.0, 12);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    this.shockwaveMesh = new THREE.InstancedMesh(ringGeo, ringMat, MAX_SHOCKWAVES);
+    this.shockwaveMesh.frustumCulled = false;
+    this.shockwaveMesh.count = 0;
+    this.scene.add(this.shockwaveMesh);
   }
 
   public updateDust(center: THREE.Vector3, speedRatio: number): void {
-    const streak = 0.7 + speedRatio * 3.8;
+    const streak = 0.7 + speedRatio * 4.2;
     this.tmpScale.set(1, 1, streak);
     for (let i = 0; i < DUST_COUNT; i += 1) {
       const p = this.dustPositions[i];
@@ -170,41 +218,40 @@ export class SpaceScene {
     this.dustMesh.instanceMatrix.needsUpdate = true;
   }
 
-  public ensureEnemyMesh(id: number, kind: 'fighter' | 'gunboat'): THREE.Group {
-    let mesh = this.enemyMeshes.get(id);
-    if (!mesh) {
-      mesh = createEnemyMesh(kind, this.textures);
-      this.enemyMeshes.set(id, mesh);
-      this.scene.add(mesh);
+  public ensureEnemyMesh(id: number, kind: 'fighter' | 'gunboat'): EnemyMeshRig {
+    let rig = this.enemyRigs.get(id);
+    if (!rig) {
+      rig = createEnemyMesh(kind, this.textures);
+      this.enemyRigs.set(id, rig);
+      this.scene.add(rig.group);
     }
-    return mesh;
+    return rig;
   }
 
   public removeEnemyMesh(id: number): void {
-    const mesh = this.enemyMeshes.get(id);
-    if (mesh) {
-      this.scene.remove(mesh);
-      this.enemyMeshes.delete(id);
+    const rig = this.enemyRigs.get(id);
+    if (rig) {
+      this.scene.remove(rig.group);
+      this.enemyRigs.delete(id);
     }
   }
 
   public clearEnemyMeshes(): void {
-    for (const mesh of this.enemyMeshes.values()) {
-      this.scene.remove(mesh);
+    for (const rig of this.enemyRigs.values()) {
+      this.scene.remove(rig.group);
     }
-    this.enemyMeshes.clear();
+    this.enemyRigs.clear();
   }
 
   private populateAsteroids(): void {
     for (let i = 0; i < ASTEROID_COUNT; i += 1) {
       const angle = (i / ASTEROID_COUNT) * Math.PI * 2 + (i % 5) * 0.14;
       const dist = 120 + ((i * 47) % 340);
-      const x = Math.cos(angle) * dist + (Math.sin(i * 1.7) * 45);
+      const x = Math.cos(angle) * dist + Math.sin(i * 1.7) * 45;
       const y = ((i * 31) % 140) - 70;
       const z = Math.sin(angle) * dist - 140;
       const radius = 5 + ((i * 13) % 16);
 
-      // Keep spawn zone clear
       if (Math.hypot(x, y, z) < 55) continue;
 
       this.tmpPos.set(x, y, z);

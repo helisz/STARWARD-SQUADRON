@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   ENERGY_PRESETS,
+  type BossStage,
   type CameraView,
   type ControlInput,
   type EnergyPreset,
@@ -9,11 +10,15 @@ import {
   type RadarBlip,
   type ResultData,
   type ScreenMarker,
+  type TargetKind,
+  type UpgradeId,
 } from '../config/types';
 import {
   MAX_EXPLOSIONS,
   MAX_LASERS,
   MAX_MISSILES,
+  MAX_SHOCKWAVES,
+  MAX_SMOKE,
   type SpaceScene,
 } from '../render/SpaceScene';
 import type { AudioEngine } from '../audio/AudioEngine';
@@ -34,6 +39,15 @@ interface MissileEntity {
   life: number;
   targetId: number | null;
   fromPlayer: boolean;
+  smokeTimer: number;
+}
+
+interface SmokeParticle {
+  active: boolean;
+  pos: THREE.Vector3;
+  age: number;
+  maxAge: number;
+  baseScale: number;
 }
 
 interface ExplosionParticle {
@@ -43,6 +57,15 @@ interface ExplosionParticle {
   age: number;
   maxAge: number;
   baseScale: number;
+}
+
+interface ShockwaveRing {
+  active: boolean;
+  pos: THREE.Vector3;
+  age: number;
+  maxAge: number;
+  maxScale: number;
+  color: THREE.Color;
 }
 
 interface EnemyShip {
@@ -55,16 +78,30 @@ interface EnemyShip {
   maxHp: number;
   radius: number;
   fireCooldown: number;
+  missileCooldown: number;
   orbitPhase: number;
   orbitRadius: number;
   hitFlash: number;
 }
 
+interface BossPart {
+  id: number;
+  kind: 'shield_dome' | 'turret' | 'reactor';
+  label: string;
+  mesh: THREE.Mesh;
+  hp: number;
+  maxHp: number;
+  radius: number;
+  fireCooldown: number;
+  hitFlash: number;
+  alive: boolean;
+}
+
 const MAX_WAVES = 3;
-const LASER_SPEED_PLAYER = 290;
-const LASER_SPEED_ENEMY = 145;
-const RADAR_RANGE = 320;
-const LOCK_RANGE = 290;
+const LASER_SPEED_PLAYER = 300;
+const LASER_SPEED_ENEMY = 150;
+const RADAR_RANGE = 380;
+const LOCK_RANGE = 340;
 const VIEW_TRANSITION_DURATION = 0.17;
 
 export class Simulation {
@@ -82,9 +119,9 @@ export class Simulation {
   private throttle = 0.55;
   private speed = 45;
   private hull = 100;
-  private readonly maxHull = 100;
+  private maxHull = 100;
   private shield = 100;
-  private readonly maxShield = 100;
+  private maxShield = 100;
   private shieldRegenDelay = 0;
   private shieldHitTimer = 0;
   private shieldBreakFlash = 0;
@@ -106,25 +143,32 @@ export class Simulation {
   private preRollView: CameraView | null = null;
 
   private missiles = 6;
-  private readonly maxMissiles = 6;
+  private maxMissiles = 6;
   private empCooldown = 0;
-  private readonly maxEmpCooldown = 10;
+  private maxEmpCooldown = 10;
+
+  // Upgrade multipliers
+  private upgFireRate = 1.0;
+  private upgSpeedMult = 1.0;
+  private upgEmpRadius = 85;
+  private upgShieldRegen = 1.0;
 
   private energyPreset: EnergyPreset = 'BAL';
 
   // Camera dual-view state
   private view: CameraView = 'CHASE';
-  private viewBlend = 1.0; // 0 cockpit, 1 chase
+  private viewBlend = 1.0;
   private shakeTimer = 0;
   private shakeIntensity = 0;
   private hitstopTimer = 0;
 
-  // Wave & score state
+  // Wave, boss & score state
   private wave = 1;
   private kills = 0;
   private score = 0;
   private elapsed = 0;
   private waveClearDelay = 0;
+  private waitingForUpgrade = false;
   private nextEnemyId = 1;
   private hitMarkerTimer = 0;
   private killMarkerTimer = 0;
@@ -132,15 +176,25 @@ export class Simulation {
   private bannerTimer = 0;
   private lockTargetId: number | null = null;
   private lockProgress = 0;
+  private lockTickTimer = 0;
+  private warningAudioTimer = 0;
   private menuOrbitTime = 0;
+  private beaconTimer = 0;
+
+  // Boss state
+  private bossStage: BossStage = 'NONE';
+  private bossParts: BossPart[] = [];
+  private bossDefeated = false;
 
   // Pools
   private readonly enemies: EnemyShip[] = [];
   private readonly lasers: LaserBolt[] = [];
   private readonly missilePool: MissileEntity[] = [];
+  private readonly smokePool: SmokeParticle[] = [];
   private readonly explosions: ExplosionParticle[] = [];
+  private readonly shockwaves: ShockwaveRing[] = [];
 
-  // Reusable math scratch (no per-frame allocations)
+  // Reusable math scratch
   private readonly tmpVecA = new THREE.Vector3();
   private readonly tmpVecB = new THREE.Vector3();
   private readonly tmpVecC = new THREE.Vector3();
@@ -154,13 +208,24 @@ export class Simulation {
   private readonly axisX = new THREE.Vector3(1, 0, 0);
   private readonly axisY = new THREE.Vector3(0, 1, 0);
 
-  private readonly colorLaserPlayer = new THREE.Color(0x52ff9b);
-  private readonly colorLaserEnemy = new THREE.Color(0xff4252);
+  private readonly colorLaserPlayer = new THREE.Color(0x38ff8c);
+  private readonly colorLaserEnemy = new THREE.Color(0xff384d);
   private readonly colorExpWhite = new THREE.Color(0xffffff);
   private readonly colorExpOrange = new THREE.Color(0xff8c24);
   private readonly colorExpDark = new THREE.Color(0x3a3e47);
+  private readonly colorSmoke = new THREE.Color(0xd2dde8);
+  private readonly colorSmokeDark = new THREE.Color(0x525e70);
+  private readonly colorRingOrange = new THREE.Color(0xffb84d);
+  private readonly colorRingCyan = new THREE.Color(0x48e5ff);
+  private readonly colorRingEmp = new THREE.Color(0xc084fc);
+  private readonly colorWhite = new THREE.Color(0xffffff);
+  private readonly colorBlack = new THREE.Color(0x000000);
+  private readonly colorDome = new THREE.Color(0xff44aa);
+  private readonly colorTurret = new THREE.Color(0xffaa2b);
+  private readonly colorReactor = new THREE.Color(0x3be8ff);
 
   private readonly onResult: (result: ResultData) => void;
+  private readonly onRequestUpgrade: (completedWave: number) => void;
   private finished = false;
   private highScore: number;
 
@@ -170,12 +235,14 @@ export class Simulation {
     settings: GameSettings,
     highScore: number,
     onResult: (result: ResultData) => void,
+    onRequestUpgrade: (completedWave: number) => void,
   ) {
     this.space = space;
     this.audio = audio;
     this.settings = settings;
     this.highScore = highScore;
     this.onResult = onResult;
+    this.onRequestUpgrade = onRequestUpgrade;
 
     this.camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.25, 2200);
 
@@ -197,6 +264,16 @@ export class Simulation {
         life: 0,
         targetId: null,
         fromPlayer: true,
+        smokeTimer: 0,
+      });
+    }
+    for (let i = 0; i < MAX_SMOKE; i += 1) {
+      this.smokePool.push({
+        active: false,
+        pos: new THREE.Vector3(),
+        age: 0,
+        maxAge: 0.45,
+        baseScale: 1,
       });
     }
     for (let i = 0; i < MAX_EXPLOSIONS; i += 1) {
@@ -207,6 +284,16 @@ export class Simulation {
         age: 0,
         maxAge: 0.6,
         baseScale: 1,
+      });
+    }
+    for (let i = 0; i < MAX_SHOCKWAVES; i += 1) {
+      this.shockwaves.push({
+        active: false,
+        pos: new THREE.Vector3(),
+        age: 0,
+        maxAge: 0.4,
+        maxScale: 12,
+        color: new THREE.Color(0xffffff),
       });
     }
 
@@ -244,6 +331,11 @@ export class Simulation {
       shieldBreakFlash: 0,
       lockTargetId: null,
       lockProgress: 0,
+      incomingMissile: false,
+      incomingMissileAngle: 0,
+      bossStage: 'NONE',
+      bossHpRatio: 0,
+      bossLabel: '',
       reticleX: 0.5,
       reticleY: 0.5,
       radarBlips: [],
@@ -263,14 +355,40 @@ export class Simulation {
     return this.view;
   }
 
+  public applyUpgrade(id: UpgradeId): void {
+    if (id === 'rapid_blaster') {
+      this.upgFireRate *= 1.25;
+    } else if (id === 'overcharged_shield') {
+      this.maxShield += 30;
+      this.shield = this.maxShield;
+      this.upgShieldRegen *= 1.25;
+    } else if (id === 'extra_missiles') {
+      this.maxMissiles += 2;
+      this.missiles = Math.min(this.maxMissiles, this.missiles + 4);
+    } else if (id === 'vector_thrusters') {
+      this.upgSpeedMult *= 1.18;
+    } else if (id === 'emp_amplifier') {
+      this.maxEmpCooldown = Math.max(4, this.maxEmpCooldown * 0.65);
+      this.upgEmpRadius *= 1.5;
+    }
+
+    this.waitingForUpgrade = false;
+    this.wave += 1;
+    this.shield = Math.min(this.maxShield, this.shield + 40);
+    this.missiles = Math.min(this.maxMissiles, this.missiles + 2);
+    this.spawnWave(this.wave);
+  }
+
   public resetRun(): void {
     this.playerPos.set(0, 8, 95);
     this.playerVel.set(0, 0, -45);
     this.playerQuat.identity();
     this.throttle = 0.55;
     this.speed = 45;
-    this.hull = this.maxHull;
-    this.shield = this.maxShield;
+    this.maxHull = 100;
+    this.hull = 100;
+    this.maxShield = 100;
+    this.shield = 100;
     this.shieldRegenDelay = 0;
     this.shieldHitTimer = 0;
     this.shieldBreakFlash = 0;
@@ -284,14 +402,21 @@ export class Simulation {
     this.rollCooldown = 0;
     this.rollSpinAngle = 0;
     this.preRollView = null;
-    this.missiles = this.maxMissiles;
+    this.maxMissiles = 6;
+    this.missiles = 6;
+    this.maxEmpCooldown = 10;
     this.empCooldown = 0;
+    this.upgFireRate = 1.0;
+    this.upgSpeedMult = 1.0;
+    this.upgEmpRadius = 85;
+    this.upgShieldRegen = 1.0;
     this.energyPreset = 'BAL';
     this.wave = 1;
     this.kills = 0;
     this.score = 0;
     this.elapsed = 0;
     this.waveClearDelay = 0;
+    this.waitingForUpgrade = false;
     this.hitMarkerTimer = 0;
     this.killMarkerTimer = 0;
     this.lockTargetId = null;
@@ -299,10 +424,24 @@ export class Simulation {
     this.shakeTimer = 0;
     this.hitstopTimer = 0;
     this.finished = false;
+    this.bossStage = 'NONE';
+    this.bossParts = [];
+    this.bossDefeated = false;
+
+    // Reset capital ship visual nodes
+    this.space.capitalRig.shieldDomes.forEach((m) => {
+      m.visible = true;
+    });
+    this.space.capitalRig.turrets.forEach((m) => {
+      m.visible = true;
+    });
+    this.space.capitalRig.reactorCore.visible = false;
 
     for (const l of this.lasers) l.active = false;
     for (const m of this.missilePool) m.active = false;
+    for (const s of this.smokePool) s.active = false;
     for (const e of this.explosions) e.active = false;
+    for (const r of this.shockwaves) r.active = false;
     this.enemies.length = 0;
     this.space.clearEnemyMeshes();
 
@@ -315,9 +454,10 @@ export class Simulation {
 
   public stepMenuAttract(dt: number): void {
     this.menuOrbitTime += dt * 0.22;
+    this.beaconTimer += dt;
+    this.updateBeacons();
     const t = this.menuOrbitTime;
 
-    // Gentle flyby around the capital ship for the live pixel main menu
     this.playerPos.set(
       60 + Math.cos(t) * 145,
       14 + Math.sin(t * 1.4) * 18,
@@ -337,6 +477,7 @@ export class Simulation {
     this.space.playerRig.root.quaternion.copy(this.playerQuat);
     this.space.playerRig.cockpitGroup.visible = false;
     this.space.playerRig.hullGroup.visible = true;
+    this.space.playerRig.shieldDome.visible = false;
 
     this.tmpVecB.set(14, 5, 19).applyQuaternion(this.playerQuat).add(this.playerPos);
     this.camera.position.copy(this.tmpVecB);
@@ -349,9 +490,11 @@ export class Simulation {
   }
 
   public step(dtRaw: number, input: ControlInput): void {
-    if (this.finished) return;
+    if (this.finished || this.waitingForUpgrade) return;
 
     const dt = Math.min(0.05, dtRaw);
+    this.beaconTimer += dt;
+    this.updateBeacons();
 
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
@@ -386,10 +529,10 @@ export class Simulation {
     if (this.boostActive) {
       this.boostEnergy = Math.max(0, this.boostEnergy - dt * 0.42);
     } else {
-      this.boostEnergy = Math.min(1, this.boostEnergy + dt * 0.2 * energy.eng);
+      this.boostEnergy = Math.min(1, this.boostEnergy + dt * 0.22 * energy.eng);
     }
 
-    // Drift (cuts forward thrust while keeping angular momentum)
+    // Drift
     this.driftActive = input.drift;
 
     // Barrel roll
@@ -404,9 +547,8 @@ export class Simulation {
         this.preRollView = 'COCKPIT';
         this.view = 'CHASE';
       }
-      // Probability to break incoming enemy lock/missiles
       for (const m of this.missilePool) {
-        if (m.active && !m.fromPlayer && Math.random() < 0.75) {
+        if (m.active && !m.fromPlayer && Math.random() < 0.8) {
           m.targetId = null;
         }
       }
@@ -424,10 +566,10 @@ export class Simulation {
       }
     }
 
-    // Steering (arcade quaternion flight)
+    // Steering
     const sens = this.settings.sensitivity;
     const invertSign = this.settings.invertY ? -1 : 1;
-    const turnRate = (1.55 + (this.driftActive ? 0.55 : 0)) * energy.eng;
+    const turnRate = (1.58 + (this.driftActive ? 0.55 : 0)) * energy.eng * (0.9 + 0.1 * this.upgSpeedMult);
     const yawDelta = -input.yaw * turnRate * sens * dt;
     const pitchDelta = input.pitch * turnRate * sens * invertSign * dt;
 
@@ -435,11 +577,11 @@ export class Simulation {
     this.tmpQuatB.setFromAxisAngle(this.axisX, pitchDelta);
     this.playerQuat.multiply(this.tmpQuatA).multiply(this.tmpQuatB).normalize();
 
-    // Gentle auto-leveling bank visual handled in syncPlayerRig
     this.tmpForward.set(0, 0, -1).applyQuaternion(this.playerQuat);
     this.tmpRight.set(1, 0, 0).applyQuaternion(this.playerQuat);
 
-    const maxSpeed = (74 + (this.boostActive ? 46 : 0)) * (0.85 + 0.15 * energy.eng);
+    const maxSpeed =
+      (74 + (this.boostActive ? 48 : 0)) * (0.85 + 0.15 * energy.eng) * this.upgSpeedMult;
     const targetSpeed = this.driftActive ? this.speed * 0.96 : maxSpeed * this.throttle;
 
     if (!this.driftActive) {
@@ -447,7 +589,6 @@ export class Simulation {
       this.tmpVecA.copy(this.tmpForward).multiplyScalar(this.speed);
       this.playerVel.lerp(this.tmpVecA, Math.min(1, dt * 5.0));
     } else {
-      // Drift keeps momentum with slight lateral turn kick
       this.playerVel.multiplyScalar(Math.pow(0.86, dt));
       this.playerVel.addScaledVector(this.tmpRight, -input.yaw * 18 * dt);
       this.speed = this.playerVel.length();
@@ -455,12 +596,12 @@ export class Simulation {
 
     this.playerPos.addScaledVector(this.playerVel, dt);
 
-    // Soft arena boundary back toward capital ship battle sector
-    const sectorCenter = this.tmpVecA.set(60, 0, -140);
+    // Arena soft boundary
+    const sectorCenter = this.tmpVecA.set(60, 0, -210);
     const distFromCenter = this.playerPos.distanceTo(sectorCenter);
-    if (distFromCenter > 480) {
+    if (distFromCenter > 540) {
       this.tmpVecB.subVectors(sectorCenter, this.playerPos).normalize();
-      this.playerPos.addScaledVector(this.tmpVecB, (distFromCenter - 480) * 0.5);
+      this.playerPos.addScaledVector(this.tmpVecB, (distFromCenter - 540) * 0.5);
     }
 
     // Asteroid bump avoidance
@@ -476,17 +617,17 @@ export class Simulation {
       }
     }
 
-    // Shield regeneration
+    // Shield regen
     if (this.shieldRegenDelay > 0) {
       this.shieldRegenDelay = Math.max(0, this.shieldRegenDelay - dt);
     } else if (this.shield < this.maxShield) {
-      this.shield = Math.min(this.maxShield, this.shield + dt * 11 * energy.shd);
+      this.shield = Math.min(this.maxShield, this.shield + dt * 11 * energy.shd * this.upgShieldRegen);
     }
     this.shieldHitTimer = Math.max(0, this.shieldHitTimer - dt);
     this.shieldBreakFlash = Math.max(0, this.shieldBreakFlash - dt);
 
     // Weapons heat & firing
-    const coolRate = (this.overheated ? 0.36 : 0.42) * energy.wpn;
+    const coolRate = (this.overheated ? 0.38 : 0.44) * energy.wpn * this.upgFireRate;
     this.heat = Math.max(0, this.heat - dt * coolRate);
     if (this.overheated && this.heat <= 0.25) {
       this.overheated = false;
@@ -497,8 +638,8 @@ export class Simulation {
 
     if (input.fire && !this.overheated && this.fireCooldown <= 0) {
       this.firePlayerLaser(energy.wpn);
-      this.fireCooldown = 0.13 / energy.wpn;
-      this.heat = Math.min(1, this.heat + 0.085 / energy.wpn);
+      this.fireCooldown = 0.13 / (energy.wpn * this.upgFireRate);
+      this.heat = Math.min(1, this.heat + 0.082 / (energy.wpn * this.upgFireRate));
       if (this.heat >= 1) {
         this.overheated = true;
       }
@@ -509,15 +650,16 @@ export class Simulation {
     if (input.empPressed && this.empCooldown <= 0) {
       this.empCooldown = this.maxEmpCooldown;
       this.audio.playEmp();
-      this.spawnExplosion(this.playerPos, 1.8, 18);
+      this.spawnExplosion(this.playerPos, 1.9, 20);
+      this.spawnShockwave(this.playerPos, 48, this.colorRingEmp, 0.48);
       for (const m of this.missilePool) {
-        if (m.active && !m.fromPlayer && m.pos.distanceTo(this.playerPos) < 120) {
+        if (m.active && !m.fromPlayer && m.pos.distanceTo(this.playerPos) < this.upgEmpRadius * 1.4) {
           m.active = false;
         }
       }
       for (const enemy of this.enemies) {
-        if (enemy.pos.distanceTo(this.playerPos) < 85) {
-          enemy.hp -= 12;
+        if (enemy.pos.distanceTo(this.playerPos) < this.upgEmpRadius) {
+          enemy.hp -= 16;
           enemy.hitFlash = 0.25;
         }
       }
@@ -533,9 +675,12 @@ export class Simulation {
 
     // Update entities
     this.updateEnemies(dt);
+    this.updateBoss(dt);
     this.updateLasers(dt);
     this.updateMissiles(dt);
+    this.updateSmoke(dt);
     this.updateExplosions(dt);
+    this.updateShockwaves(dt);
 
     // FX timers
     this.hitMarkerTimer = Math.max(0, this.hitMarkerTimer - dt);
@@ -543,36 +688,32 @@ export class Simulation {
     this.bannerTimer = Math.max(0, this.bannerTimer - dt);
     this.shakeTimer = Math.max(0, this.shakeTimer - dt);
 
-    // Check wave completion
-    if (this.enemies.length === 0) {
-      this.waveClearDelay += dt;
-      if (this.waveClearDelay >= 1.8) {
-        this.waveClearDelay = 0;
-        if (this.wave < MAX_WAVES) {
-          this.wave += 1;
-          this.missiles = Math.min(this.maxMissiles, this.missiles + 2);
-          this.shield = Math.min(this.maxShield, this.shield + 35);
-          this.spawnWave(this.wave);
-        } else {
-          this.finishRun(true);
-          return;
+    // Wave / Boss progression
+    if (this.bossStage === 'NONE') {
+      if (this.enemies.length === 0) {
+        this.waveClearDelay += dt;
+        if (this.waveClearDelay >= 1.5) {
+          this.waveClearDelay = 0;
+          if (this.wave < MAX_WAVES) {
+            this.audio.playWaveClear();
+            this.audio.updateEngine(false, 0, false);
+            this.waitingForUpgrade = true;
+            this.onRequestUpgrade(this.wave);
+            return;
+          } else if (!this.bossDefeated) {
+            this.startCapitalBoss();
+          }
         }
       }
     }
 
-    // Visual sync
     this.syncPlayerRig(input.yaw);
     this.updateCamera(dt);
     this.space.updateDust(this.playerPos, this.speed / 120);
     this.syncPoolsToMeshes();
     this.updateHudSnapshot();
 
-    // Dynamic engine hum
     this.audio.updateEngine(true, this.throttle, this.boostActive);
-  }
-
-  public getInternalResolution(): { width: number; height: number } {
-    return { width: 640, height: 360 };
   }
 
   private spawnWave(waveNum: number): void {
@@ -594,10 +735,11 @@ export class Simulation {
         pos,
         vel: new THREE.Vector3(),
         quat: new THREE.Quaternion(),
-        hp: 40 + waveNum * 8,
-        maxHp: 40 + waveNum * 8,
+        hp: 38 + waveNum * 8,
+        maxHp: 38 + waveNum * 8,
         radius: 4.5,
         fireCooldown: 1.0 + Math.random() * 1.4,
+        missileCooldown: 99,
         orbitPhase: angle,
         orbitRadius: 75 + Math.random() * 40,
         hitFlash: 0,
@@ -618,12 +760,13 @@ export class Simulation {
         pos,
         vel: new THREE.Vector3(),
         quat: new THREE.Quaternion(),
-        hp: 115 + waveNum * 20,
-        maxHp: 115 + waveNum * 20,
+        hp: 110 + waveNum * 20,
+        maxHp: 110 + waveNum * 20,
         radius: 7.5,
-        fireCooldown: 1.8 + Math.random() * 1.0,
+        fireCooldown: 1.6 + Math.random() * 0.8,
+        missileCooldown: 5.5 + Math.random() * 2.5,
         orbitPhase: i * 2.1,
-        orbitRadius: 110,
+        orbitRadius: 115,
         hitFlash: 0,
       });
       this.space.ensureEnemyMesh(id, 'gunboat');
@@ -631,6 +774,159 @@ export class Simulation {
 
     this.bannerText = `WAVE ${waveNum} / ${MAX_WAVES}`;
     this.bannerTimer = 2.0;
+  }
+
+  private startCapitalBoss(): void {
+    this.bossStage = 'SHIELD_DOMES';
+    this.bossParts = [];
+    this.space.capitalRig.shieldDomes.forEach((mesh, idx) => {
+      mesh.visible = true;
+      this.bossParts.push({
+        id: this.nextEnemyId++,
+        kind: 'shield_dome',
+        label: `SHD DOME ${idx + 1}`,
+        mesh,
+        hp: 130,
+        maxHp: 130,
+        radius: 13,
+        fireCooldown: 99,
+        hitFlash: 0,
+        alive: true,
+      });
+    });
+    this.space.capitalRig.turrets.forEach((mesh, idx) => {
+      mesh.visible = true;
+      this.bossParts.push({
+        id: this.nextEnemyId++,
+        kind: 'turret',
+        label: `TURRET ${idx + 1}`,
+        mesh,
+        hp: 110,
+        maxHp: 110,
+        radius: 11,
+        fireCooldown: 2.0 + idx * 0.8,
+        hitFlash: 0,
+        alive: true,
+      });
+    });
+    const core = this.space.capitalRig.reactorCore;
+    core.visible = false;
+    this.bossParts.push({
+      id: this.nextEnemyId++,
+      kind: 'reactor',
+      label: 'REACTOR CORE',
+      mesh: core,
+      hp: 220,
+      maxHp: 220,
+      radius: 16,
+      fireCooldown: 99,
+      hitFlash: 0,
+      alive: true,
+    });
+
+    this.bannerText = 'BOSS: DESTROY SHIELD DOMES';
+    this.bannerTimer = 2.8;
+    this.audio.playWaveClear();
+  }
+
+  private updateBoss(dt: number): void {
+    if (this.bossStage === 'NONE') return;
+
+    // Spin active reactor core & flash hit parts
+    if (this.bossStage === 'REACTOR_CORE') {
+      this.space.capitalRig.reactorCore.rotation.y += dt * 2.2;
+      this.space.capitalRig.reactorCore.rotation.x += dt * 1.1;
+    }
+
+    for (const part of this.bossParts) {
+      if (!part.alive) continue;
+      part.hitFlash = Math.max(0, part.hitFlash - dt);
+      const mat = part.mesh.material as THREE.MeshBasicMaterial;
+      if (part.hitFlash > 0) {
+        mat.color.copy(this.colorWhite);
+      } else {
+        if (part.kind === 'shield_dome') mat.color.copy(this.colorDome);
+        else if (part.kind === 'turret') mat.color.copy(this.colorTurret);
+        else mat.color.copy(this.colorReactor);
+      }
+
+      // Check destruction
+      if (part.hp <= 0) {
+        part.alive = false;
+        part.mesh.visible = false;
+        part.mesh.getWorldPosition(this.tmpVecA);
+        this.kills += 1;
+        this.score += part.kind === 'reactor' ? 1500 : 500;
+        this.killMarkerTimer = 0.45;
+        this.hitstopTimer = 0.06;
+        this.triggerShake(0.42, 1.1);
+        this.spawnExplosion(this.tmpVecA, 2.8, 38);
+        this.spawnShockwave(this.tmpVecA, 40, this.colorRingOrange, 0.55);
+        this.audio.playExplosion(true);
+
+        if (part.kind === 'reactor') {
+          this.bossDefeated = true;
+          this.bossStage = 'NONE';
+          this.audio.playWaveClear();
+          this.finishRun(true);
+          return;
+        }
+        continue;
+      }
+
+      // Turrets fire back during Stage 2 (or while alive in Stage 1)
+      if (part.kind === 'turret' && this.bossStage === 'TURRETS') {
+        part.fireCooldown -= dt;
+        if (part.fireCooldown <= 0) {
+          part.fireCooldown = 1.65 + Math.random() * 0.9;
+          part.mesh.getWorldPosition(this.tmpVecA);
+          if (this.tmpVecA.distanceTo(this.playerPos) < 420) {
+            const bolt = this.lasers.find((l) => !l.active);
+            if (bolt) {
+              bolt.active = true;
+              bolt.fromPlayer = false;
+              bolt.pos.copy(this.tmpVecA);
+              this.tmpVecB
+                .copy(this.playerPos)
+                .addScaledVector(this.playerVel, 0.28)
+                .sub(this.tmpVecA)
+                .normalize();
+              bolt.vel.copy(this.tmpVecB).multiplyScalar(LASER_SPEED_ENEMY * 1.1);
+              bolt.life = 3.0;
+              bolt.damage = 14;
+            }
+          }
+        }
+      }
+    }
+
+    // Stage transitions
+    if (this.bossStage === 'SHIELD_DOMES') {
+      const anyDome = this.bossParts.some((p) => p.kind === 'shield_dome' && p.alive);
+      if (!anyDome) {
+        this.bossStage = 'TURRETS';
+        this.bannerText = 'STAGE 2: DESTROY TURRETS';
+        this.bannerTimer = 2.6;
+        this.audio.playWaveClear();
+      }
+    } else if (this.bossStage === 'TURRETS') {
+      const anyTurret = this.bossParts.some((p) => p.kind === 'turret' && p.alive);
+      if (!anyTurret) {
+        this.bossStage = 'REACTOR_CORE';
+        this.space.capitalRig.reactorCore.visible = true;
+        this.bannerText = 'FINAL: STRIKE REACTOR CORE';
+        this.bannerTimer = 2.8;
+        this.audio.playWaveClear();
+      }
+    }
+  }
+
+  private isPartTargetable(part: BossPart): boolean {
+    if (!part.alive) return false;
+    if (this.bossStage === 'SHIELD_DOMES') return part.kind === 'shield_dome';
+    if (this.bossStage === 'TURRETS') return part.kind === 'turret';
+    if (this.bossStage === 'REACTOR_CORE') return part.kind === 'reactor';
+    return false;
   }
 
   private firePlayerLaser(wpnWeight: number): void {
@@ -644,16 +940,16 @@ export class Simulation {
 
     muzzleObj.getWorldPosition(slot.pos);
 
-    // Convergence aim point along forward axis / camera reticle (fixes 3P parallax)
     this.tmpForward.set(0, 0, -1).applyQuaternion(this.playerQuat);
-    this.tmpVecA.copy(this.playerPos).addScaledVector(this.tmpForward, 180);
+    this.tmpVecA.copy(this.playerPos).addScaledVector(this.tmpForward, 190);
+
+    // Touch-friendly aim magnetism toward locked enemy or boss part
     if (this.lockTargetId !== null) {
-      const target = this.enemies.find((e) => e.id === this.lockTargetId);
-      if (target && target.pos.distanceTo(this.playerPos) < LOCK_RANGE) {
-        // Gentle magnetism toward locked target center
-        this.tmpVecB.subVectors(target.pos, slot.pos).normalize();
-        if (this.tmpVecB.dot(this.tmpForward) > 0.94) {
-          this.tmpVecA.copy(target.pos);
+      const targetPos = this.findTargetPositionById(this.lockTargetId);
+      if (targetPos && targetPos.distanceTo(this.playerPos) < LOCK_RANGE) {
+        this.tmpVecB.subVectors(targetPos, slot.pos).normalize();
+        if (this.tmpVecB.dot(this.tmpForward) > 0.9) {
+          this.tmpVecA.copy(targetPos);
         }
       }
     }
@@ -667,7 +963,7 @@ export class Simulation {
 
     this.muzzleFlashTimer = 0.055;
     this.space.fxLightB.position.copy(slot.pos);
-    this.space.fxLightB.intensity = 10;
+    this.space.fxLightB.intensity = 12;
     this.audio.playLaser(this.speed / 120);
   }
 
@@ -679,11 +975,23 @@ export class Simulation {
     slot.active = true;
     slot.fromPlayer = true;
     slot.targetId = this.lockTargetId;
-    slot.life = 4.2;
+    slot.life = 4.4;
+    slot.smokeTimer = 0;
     slot.pos.copy(this.playerPos).addScaledVector(this.tmpRight, this.missiles % 2 === 0 ? -2.2 : 2.2);
     this.tmpForward.set(0, 0, -1).applyQuaternion(this.playerQuat);
-    slot.vel.copy(this.tmpForward).multiplyScalar(Math.max(95, this.speed + 45));
+    slot.vel.copy(this.tmpForward).multiplyScalar(Math.max(100, this.speed + 48));
     this.audio.playMissile();
+  }
+
+  private findTargetPositionById(id: number): THREE.Vector3 | null {
+    const enemy = this.enemies.find((e) => e.id === id);
+    if (enemy) return enemy.pos;
+    const part = this.bossParts.find((p) => p.id === id && p.alive);
+    if (part) {
+      part.mesh.getWorldPosition(this.tmpVecC);
+      return this.tmpVecC;
+    }
+    return null;
   }
 
   private updateLockOn(dt: number): void {
@@ -691,23 +999,42 @@ export class Simulation {
     let bestId: number | null = null;
     let bestScore = -1;
 
-    for (const enemy of this.enemies) {
-      this.tmpVecA.subVectors(enemy.pos, this.playerPos);
+    const consider = (id: number, worldPos: THREE.Vector3) => {
+      this.tmpVecA.subVectors(worldPos, this.playerPos);
       const dist = this.tmpVecA.length();
-      if (dist > LOCK_RANGE || dist < 10) continue;
+      if (dist > LOCK_RANGE || dist < 10) return;
       this.tmpVecA.divideScalar(dist);
       const dot = this.tmpVecA.dot(this.tmpForward);
-      if (dot > 0.88 && dot > bestScore) {
+      if (dot > 0.86 && dot > bestScore) {
         bestScore = dot;
-        bestId = enemy.id;
+        bestId = id;
       }
+    };
+
+    for (const enemy of this.enemies) {
+      consider(enemy.id, enemy.pos);
+    }
+    for (const part of this.bossParts) {
+      if (!this.isPartTargetable(part)) continue;
+      part.mesh.getWorldPosition(this.tmpVecB);
+      consider(part.id, this.tmpVecB);
     }
 
+    const prevComplete = this.lockProgress >= 0.99;
     if (bestId !== null && bestId === this.lockTargetId) {
-      this.lockProgress = Math.min(1, this.lockProgress + dt * 1.4);
+      this.lockProgress = Math.min(1, this.lockProgress + dt * 1.45);
+      this.lockTickTimer -= dt;
+      if (this.lockProgress >= 0.99 && !prevComplete) {
+        this.audio.playLockTick(true);
+      } else if (this.lockProgress < 0.99 && this.lockTickTimer <= 0) {
+        this.lockTickTimer = 0.28;
+        this.audio.playLockTick(false);
+      }
     } else if (bestId !== null) {
       this.lockTargetId = bestId;
       this.lockProgress = 0.25;
+      this.lockTickTimer = 0.25;
+      this.audio.playLockTick(false);
     } else {
       this.lockTargetId = null;
       this.lockProgress = Math.max(0, this.lockProgress - dt * 2.5);
@@ -725,7 +1052,6 @@ export class Simulation {
       e.orbitPhase += dt * (e.kind === 'fighter' ? 0.65 : 0.28);
       e.hitFlash = Math.max(0, e.hitFlash - dt);
 
-      // Desired orbit point around player
       const targetPos = this.tmpVecA.set(
         this.playerPos.x + Math.cos(e.orbitPhase) * e.orbitRadius,
         this.playerPos.y + Math.sin(e.orbitPhase * 1.7) * 26,
@@ -740,25 +1066,32 @@ export class Simulation {
       }
       e.pos.addScaledVector(e.vel, dt);
 
-      // Orient toward player
       this.tmpMatrix.lookAt(e.pos, this.playerPos, this.axisY);
       e.quat.setFromRotationMatrix(this.tmpMatrix);
 
-      const mesh = this.space.ensureEnemyMesh(e.id, e.kind);
-      mesh.position.copy(e.pos);
-      mesh.quaternion.copy(e.quat);
+      const rig = this.space.ensureEnemyMesh(e.id, e.kind);
+      rig.group.position.copy(e.pos);
+      rig.group.quaternion.copy(e.quat);
 
-      // Fire back periodically
+      // Hit-flash white emissive feedback
+      if (e.hitFlash > 0) {
+        rig.hullMat.emissive.copy(this.colorWhite);
+        rig.hullMat.emissiveIntensity = 0.85;
+      } else {
+        rig.hullMat.emissive.copy(this.colorBlack);
+        rig.hullMat.emissiveIntensity = 0;
+      }
+
+      // Enemy laser fire
       e.fireCooldown -= dt;
       const dist = e.pos.distanceTo(this.playerPos);
-      if (e.fireCooldown <= 0 && dist < 240) {
+      if (e.fireCooldown <= 0 && dist < 245) {
         e.fireCooldown = e.kind === 'fighter' ? 1.8 + Math.random() * 1.2 : 1.15 + Math.random() * 0.7;
         const bolt = this.lasers.find((l) => !l.active);
         if (bolt) {
           bolt.active = true;
           bolt.fromPlayer = false;
           bolt.pos.copy(e.pos);
-          // Slight inaccuracy so dogfighting feels fair
           this.tmpVecC
             .copy(this.playerPos)
             .addScaledVector(this.playerVel, 0.25)
@@ -772,6 +1105,25 @@ export class Simulation {
           bolt.vel.subVectors(this.tmpVecC, e.pos).normalize().multiplyScalar(LASER_SPEED_ENEMY);
           bolt.life = 2.0;
           bolt.damage = e.kind === 'fighter' ? 8 : 13;
+        }
+      }
+
+      // Gunboats occasionally launch homing missiles (dodgeable with ROLL/EMP)
+      if (e.kind === 'gunboat') {
+        e.missileCooldown -= dt;
+        if (e.missileCooldown <= 0 && dist < 260) {
+          e.missileCooldown = 7.5 + Math.random() * 3.0;
+          const slot = this.missilePool.find((m) => !m.active);
+          if (slot) {
+            slot.active = true;
+            slot.fromPlayer = false;
+            slot.targetId = -1; // player sentinel
+            slot.life = 5.2;
+            slot.smokeTimer = 0;
+            slot.pos.copy(e.pos);
+            slot.vel.subVectors(this.playerPos, e.pos).normalize().multiplyScalar(78);
+            this.audio.playMissile();
+          }
         }
       }
     }
@@ -788,15 +1140,32 @@ export class Simulation {
       }
 
       if (l.fromPlayer) {
+        let hit = false;
         for (const e of this.enemies) {
-          if (l.pos.distanceTo(e.pos) < e.radius + 2.2) {
+          if (l.pos.distanceTo(e.pos) < e.radius + 2.4) {
             e.hp -= l.damage;
             e.hitFlash = 0.14;
             l.active = false;
             this.hitMarkerTimer = 0.16;
             this.audio.playHit();
             this.spawnExplosion(l.pos, 0.55, 6);
+            hit = true;
             break;
+          }
+        }
+        if (!hit && this.bossStage !== 'NONE') {
+          for (const part of this.bossParts) {
+            if (!this.isPartTargetable(part)) continue;
+            part.mesh.getWorldPosition(this.tmpVecA);
+            if (l.pos.distanceTo(this.tmpVecA) < part.radius + 3.0) {
+              part.hp -= l.damage;
+              part.hitFlash = 0.12;
+              l.active = false;
+              this.hitMarkerTimer = 0.16;
+              this.audio.playHit();
+              this.spawnExplosion(l.pos, 0.7, 7);
+              break;
+            }
           }
         }
       } else if (l.pos.distanceTo(this.playerPos) < 4.0) {
@@ -809,6 +1178,11 @@ export class Simulation {
   }
 
   private updateMissiles(dt: number): void {
+    let incoming = false;
+    let incomingAngle = 0;
+    let closestDist = Infinity;
+    const invQuat = this.tmpQuatB.copy(this.playerQuat).invert();
+
     for (const m of this.missilePool) {
       if (!m.active) continue;
       m.life -= dt;
@@ -818,28 +1192,93 @@ export class Simulation {
       }
 
       if (m.fromPlayer && m.targetId !== null) {
-        const target = this.enemies.find((e) => e.id === m.targetId);
-        if (target) {
-          this.tmpVecA.subVectors(target.pos, m.pos).normalize().multiplyScalar(155);
-          m.vel.lerp(this.tmpVecA, Math.min(1, dt * 6.0));
+        const targetPos = this.findTargetPositionById(m.targetId);
+        if (targetPos) {
+          this.tmpVecA.subVectors(targetPos, m.pos).normalize().multiplyScalar(165);
+          m.vel.lerp(this.tmpVecA, Math.min(1, dt * 6.5));
+        }
+      } else if (!m.fromPlayer && m.targetId === -1) {
+        this.tmpVecA.subVectors(this.playerPos, m.pos).normalize().multiplyScalar(84);
+        m.vel.lerp(this.tmpVecA, Math.min(1, dt * 2.1));
+
+        const d = m.pos.distanceTo(this.playerPos);
+        if (d < closestDist) {
+          closestDist = d;
+          incoming = true;
+          const rel = this.tmpVecB.subVectors(m.pos, this.playerPos).applyQuaternion(invQuat);
+          incomingAngle = Math.atan2(-rel.y, rel.x);
         }
       }
 
       m.pos.addScaledVector(m.vel, dt);
 
+      // Emit pixel smoke trail
+      m.smokeTimer -= dt;
+      if (m.smokeTimer <= 0) {
+        m.smokeTimer = 0.032;
+        this.spawnSmoke(m.pos, m.fromPlayer ? 0.9 : 1.15);
+      }
+
       if (m.fromPlayer) {
+        let hit = false;
         for (const e of this.enemies) {
-          if (m.pos.distanceTo(e.pos) < e.radius + 4.5) {
-            e.hp -= 68;
+          if (m.pos.distanceTo(e.pos) < e.radius + 4.8) {
+            e.hp -= 72;
             m.active = false;
             this.hitMarkerTimer = 0.25;
             this.spawnExplosion(m.pos, 1.5, 22);
+            this.spawnShockwave(m.pos, 16, this.colorRingOrange, 0.35);
             this.audio.playExplosion(true);
             this.triggerShake(0.22, 0.7);
+            hit = true;
             break;
           }
         }
+        if (!hit && this.bossStage !== 'NONE') {
+          for (const part of this.bossParts) {
+            if (!this.isPartTargetable(part)) continue;
+            part.mesh.getWorldPosition(this.tmpVecA);
+            if (m.pos.distanceTo(this.tmpVecA) < part.radius + 6.0) {
+              part.hp -= 72;
+              part.hitFlash = 0.18;
+              m.active = false;
+              this.hitMarkerTimer = 0.25;
+              this.spawnExplosion(m.pos, 1.8, 24);
+              this.spawnShockwave(m.pos, 22, this.colorRingCyan, 0.4);
+              this.audio.playExplosion(true);
+              this.triggerShake(0.28, 0.85);
+              break;
+            }
+          }
+        }
+      } else if (m.pos.distanceTo(this.playerPos) < 5.5) {
+        m.active = false;
+        if (this.rollTimer <= 0) {
+          this.damagePlayer(22);
+        }
+        this.spawnExplosion(m.pos, 1.4, 18);
+        this.spawnShockwave(m.pos, 14, this.colorRingOrange, 0.32);
       }
+    }
+
+    this.hudSnapshot.incomingMissile = incoming;
+    this.hudSnapshot.incomingMissileAngle = incomingAngle;
+    if (incoming) {
+      this.warningAudioTimer -= dt;
+      if (this.warningAudioTimer <= 0) {
+        this.warningAudioTimer = closestDist < 80 ? 0.22 : 0.48;
+        this.audio.playIncomingWarning();
+      }
+    } else {
+      this.warningAudioTimer = 0;
+    }
+  }
+
+  private updateSmoke(dt: number): void {
+    for (const s of this.smokePool) {
+      if (!s.active) continue;
+      s.age += dt;
+      if (s.age >= s.maxAge) s.active = false;
     }
   }
 
@@ -856,6 +1295,14 @@ export class Simulation {
     }
   }
 
+  private updateShockwaves(dt: number): void {
+    for (const r of this.shockwaves) {
+      if (!r.active) continue;
+      r.age += dt;
+      if (r.age >= r.maxAge) r.active = false;
+    }
+  }
+
   private handleEnemyDestroyed(enemy: EnemyShip, index: number): void {
     this.space.removeEnemyMesh(enemy.id);
     this.enemies.splice(index, 1);
@@ -866,8 +1313,9 @@ export class Simulation {
     this.hitstopTimer = enemy.kind === 'gunboat' ? 0.055 : 0.035;
     this.triggerShake(enemy.kind === 'gunboat' ? 0.35 : 0.2, enemy.kind === 'gunboat' ? 0.9 : 0.45);
     this.spawnExplosion(enemy.pos, enemy.kind === 'gunboat' ? 2.4 : 1.35, enemy.kind === 'gunboat' ? 34 : 20);
+    this.spawnShockwave(enemy.pos, enemy.kind === 'gunboat' ? 24 : 12, this.colorRingOrange, 0.38);
     this.space.fxLightA.position.copy(enemy.pos);
-    this.space.fxLightA.intensity = 22;
+    this.space.fxLightA.intensity = 24;
     this.audio.playExplosion(enemy.kind === 'gunboat');
 
     if (this.lockTargetId === enemy.id) {
@@ -879,13 +1327,13 @@ export class Simulation {
   private damagePlayer(amount: number): void {
     const energy = ENERGY_PRESETS[this.energyPreset];
     const scaled = amount * (this.energyPreset === 'SHD' ? 0.72 : 1.0);
-    this.shieldRegenDelay = 2.6 / energy.shd;
+    this.shieldRegenDelay = 2.6 / (energy.shd * this.upgShieldRegen);
 
     if (this.shield > 0) {
       this.shield = Math.max(0, this.shield - scaled);
-      this.shieldHitTimer = 0.28;
+      this.shieldHitTimer = 0.32;
       if (this.shield === 0) {
-        this.shieldBreakFlash = 0.07; // ~2 frames invert flash
+        this.shieldBreakFlash = 0.07;
         this.triggerShake(0.32, 0.95);
         this.audio.playShieldHit(true);
       } else {
@@ -898,10 +1346,37 @@ export class Simulation {
       this.audio.playShieldHit(false);
       if (this.hull <= 0) {
         this.spawnExplosion(this.playerPos, 2.5, 36);
+        this.spawnShockwave(this.playerPos, 28, this.colorRingOrange, 0.5);
         this.audio.playExplosion(true);
         this.finishRun(false);
       }
     }
+  }
+
+  private spawnSmoke(origin: THREE.Vector3, baseScale: number): void {
+    const slot = this.smokePool.find((s) => !s.active);
+    if (!slot) return;
+    slot.active = true;
+    slot.pos.copy(origin);
+    slot.age = 0;
+    slot.maxAge = 0.42;
+    slot.baseScale = baseScale;
+  }
+
+  private spawnShockwave(
+    origin: THREE.Vector3,
+    maxScale: number,
+    color: THREE.Color,
+    maxAge: number,
+  ): void {
+    const slot = this.shockwaves.find((r) => !r.active);
+    if (!slot) return;
+    slot.active = true;
+    slot.pos.copy(origin);
+    slot.age = 0;
+    slot.maxAge = maxAge;
+    slot.maxScale = maxScale;
+    slot.color.copy(color);
   }
 
   private spawnExplosion(origin: THREE.Vector3, scale: number, count: number): void {
@@ -927,18 +1402,38 @@ export class Simulation {
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
   }
 
+  private updateBeacons(): void {
+    const blink = Math.floor(this.beaconTimer * 2.5) % 2 === 0;
+    for (const b of this.space.capitalRig.navBeacons) {
+      b.visible = blink;
+    }
+  }
+
   private syncPlayerRig(yawInput: number): void {
     this.space.playerRig.root.position.copy(this.playerPos);
     this.space.playerRig.root.quaternion.copy(this.playerQuat);
 
-    // Visual banking + barrel roll spin on exterior hull
     const bank = yawInput * 0.38;
     this.space.playerRig.hullGroup.rotation.z = this.rollTimer > 0 ? this.rollSpinAngle : bank;
 
-    // Thruster flame scaling
-    const flameScale = 0.65 + this.throttle * 0.9 + (this.boostActive ? 1.45 : 0);
+    // Thruster flame + white inner core flicker
+    const flicker = 0.92 + Math.random() * 0.22;
+    const flameScale = (0.68 + this.throttle * 0.92 + (this.boostActive ? 1.55 : 0)) * flicker;
     for (const flame of this.space.playerRig.thrusterFlames) {
       flame.scale.set(1, 1, flameScale);
+    }
+    for (const core of this.space.playerRig.thrusterCores) {
+      core.scale.set(1, 1, flameScale * 0.9);
+    }
+
+    // Wireframe shield hit pulse dome
+    const sd = this.space.playerRig.shieldDome;
+    if (this.shieldHitTimer > 0 && this.viewBlend > 0.45) {
+      sd.visible = true;
+      sd.rotation.y += 0.08;
+      (sd.material as THREE.MeshBasicMaterial).opacity = Math.min(0.65, this.shieldHitTimer * 2.4);
+    } else {
+      sd.visible = false;
     }
 
     // Muzzle flash
@@ -946,7 +1441,6 @@ export class Simulation {
     this.space.playerRig.muzzleFlashL.visible = flashOn && !this.fireSideLeft;
     this.space.playerRig.muzzleFlashR.visible = flashOn && this.fireSideLeft;
 
-    // Decay dynamic FX lights
     this.space.fxLightA.intensity = Math.max(0, this.space.fxLightA.intensity - 1.5);
     this.space.fxLightB.intensity = Math.max(0, this.space.fxLightB.intensity - 1.2);
   }
@@ -960,7 +1454,6 @@ export class Simulation {
       this.viewBlend = Math.max(targetBlend, this.viewBlend - step);
     }
 
-    // Toggle cockpit interior vs exterior hull visibility at midpoint
     const showCockpit = this.viewBlend < 0.45;
     this.space.playerRig.cockpitGroup.visible = showCockpit;
     this.space.playerRig.hullGroup.visible = !showCockpit;
@@ -969,22 +1462,20 @@ export class Simulation {
     this.space.playerRig.chaseAnchor.getWorldPosition(this.tmpVecB);
     this.camera.position.lerpVectors(this.tmpVecA, this.tmpVecB, this.viewBlend);
 
-    // Subtle shake
     if (this.shakeTimer > 0) {
       this.camera.position.x += (Math.random() - 0.5) * this.shakeIntensity * 0.55;
       this.camera.position.y += (Math.random() - 0.5) * this.shakeIntensity * 0.55;
     }
 
-    // Orientation slerp between cockpit look and chase look-ahead
     this.camera.quaternion.copy(this.playerQuat);
 
-    // FOV micro-zoom on boost & view blend
-    const targetFov = 68 + this.viewBlend * 4 + (this.boostActive ? 10 : 0);
+    const targetFov = 68 + this.viewBlend * 4 + (this.boostActive ? 11 : 0);
     this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 8);
     this.camera.updateProjectionMatrix();
   }
 
   private syncPoolsToMeshes(): void {
+    // Dual-layer lasers
     let laserIdx = 0;
     for (const l of this.lasers) {
       if (!l.active) continue;
@@ -998,14 +1489,18 @@ export class Simulation {
         laserIdx,
         l.fromPlayer ? this.colorLaserPlayer : this.colorLaserEnemy,
       );
+      this.space.laserCoreMesh.setMatrixAt(laserIdx, this.tmpMatrix);
       laserIdx += 1;
     }
     this.space.laserMesh.count = laserIdx;
+    this.space.laserCoreMesh.count = laserIdx;
     this.space.laserMesh.instanceMatrix.needsUpdate = true;
+    this.space.laserCoreMesh.instanceMatrix.needsUpdate = true;
     if (this.space.laserMesh.instanceColor) {
       this.space.laserMesh.instanceColor.needsUpdate = true;
     }
 
+    // Missiles
     let mslIdx = 0;
     for (const m of this.missilePool) {
       if (!m.active) continue;
@@ -1020,24 +1515,38 @@ export class Simulation {
     this.space.missileMesh.count = mslIdx;
     this.space.missileMesh.instanceMatrix.needsUpdate = true;
 
+    // Smoke cubes
+    let smokeIdx = 0;
+    for (const s of this.smokePool) {
+      if (!s.active) continue;
+      const t = s.age / s.maxAge;
+      const sc = s.baseScale * (1 - t * 0.72);
+      this.tmpScale.set(sc, sc, sc);
+      this.tmpQuatA.identity();
+      this.tmpMatrix.compose(s.pos, this.tmpQuatA, this.tmpScale);
+      this.space.smokeMesh.setMatrixAt(smokeIdx, this.tmpMatrix);
+      this.space.smokeMesh.setColorAt(smokeIdx, t < 0.45 ? this.colorSmoke : this.colorSmokeDark);
+      smokeIdx += 1;
+    }
+    this.space.smokeMesh.count = smokeIdx;
+    this.space.smokeMesh.instanceMatrix.needsUpdate = true;
+    if (this.space.smokeMesh.instanceColor) {
+      this.space.smokeMesh.instanceColor.needsUpdate = true;
+    }
+
+    // 3-stage explosions
     let expIdx = 0;
     for (const p of this.explosions) {
       if (!p.active) continue;
       const t = p.age / p.maxAge;
-      const s = p.baseScale * (t < 0.25 ? 1.1 : 1.0 - t * 0.6);
+      const s = p.baseScale * (t < 0.25 ? 1.15 : 1.0 - t * 0.62);
       this.tmpScale.set(s, s, s);
       this.tmpQuatA.identity();
       this.tmpMatrix.compose(p.pos, this.tmpQuatA, this.tmpScale);
       this.space.explosionMesh.setMatrixAt(expIdx, this.tmpMatrix);
-
-      // 3-stage pixel explosion (white core -> bright orange -> dark grey debris)
-      if (t < 0.22) {
-        this.tmpColor.copy(this.colorExpWhite);
-      } else if (t < 0.62) {
-        this.tmpColor.copy(this.colorExpOrange);
-      } else {
-        this.tmpColor.copy(this.colorExpDark);
-      }
+      if (t < 0.22) this.tmpColor.copy(this.colorExpWhite);
+      else if (t < 0.62) this.tmpColor.copy(this.colorExpOrange);
+      else this.tmpColor.copy(this.colorExpDark);
       this.space.explosionMesh.setColorAt(expIdx, this.tmpColor);
       expIdx += 1;
     }
@@ -1046,6 +1555,24 @@ export class Simulation {
     if (this.space.explosionMesh.instanceColor) {
       this.space.explosionMesh.instanceColor.needsUpdate = true;
     }
+
+    // Shockwave rings facing camera
+    let ringIdx = 0;
+    for (const r of this.shockwaves) {
+      if (!r.active) continue;
+      const t = r.age / r.maxAge;
+      const sc = 0.5 + t * r.maxScale;
+      this.tmpScale.set(sc, sc, sc);
+      this.tmpMatrix.compose(r.pos, this.camera.quaternion, this.tmpScale);
+      this.space.shockwaveMesh.setMatrixAt(ringIdx, this.tmpMatrix);
+      this.space.shockwaveMesh.setColorAt(ringIdx, r.color);
+      ringIdx += 1;
+    }
+    this.space.shockwaveMesh.count = ringIdx;
+    this.space.shockwaveMesh.instanceMatrix.needsUpdate = true;
+    if (this.space.shockwaveMesh.instanceColor) {
+      this.space.shockwaveMesh.instanceColor.needsUpdate = true;
+    }
   }
 
   private updateHudSnapshot(): void {
@@ -1053,25 +1580,31 @@ export class Simulation {
     h.view = this.view;
     h.viewBlend = this.viewBlend;
     h.speed = this.speed;
-    h.maxSpeed = 120;
+    h.maxSpeed = 122 * this.upgSpeedMult;
     h.throttle = this.throttle;
     h.boostActive = this.boostActive;
     h.driftActive = this.driftActive;
     h.rollActive = this.rollTimer > 0;
     h.rollCooldownRatio = this.rollCooldown / 2.4;
     h.hull = this.hull;
+    h.maxHull = this.maxHull;
     h.shield = this.shield;
+    h.maxShield = this.maxShield;
     h.shieldHitTimer = this.shieldHitTimer;
     h.heat = this.heat;
     h.overheated = this.overheated;
     h.boostEnergy = this.boostEnergy;
     h.missiles = this.missiles;
+    h.maxMissiles = this.maxMissiles;
     h.empReady = this.empCooldown <= 0;
     h.empCooldownRatio = this.empCooldown / this.maxEmpCooldown;
     h.energyPreset = this.energyPreset;
     h.wave = this.wave;
     h.kills = this.kills;
-    h.enemiesRemaining = this.enemies.length;
+    h.enemiesRemaining =
+      this.bossStage !== 'NONE'
+        ? this.bossParts.filter((p) => this.isPartTargetable(p)).length
+        : this.enemies.length;
     h.score = this.score;
     h.elapsed = this.elapsed;
     h.hitMarkerTimer = this.hitMarkerTimer;
@@ -1082,7 +1615,24 @@ export class Simulation {
     h.bannerText = this.bannerText;
     h.bannerTimer = this.bannerTimer;
 
-    // Radar blips + screen markers
+    // Boss HUD bar state
+    h.bossStage = this.bossStage;
+    if (this.bossStage !== 'NONE') {
+      const stageParts = this.bossParts.filter((p) => this.isPartTargetable(p));
+      const curHp = stageParts.reduce((s, p) => s + Math.max(0, p.hp), 0);
+      const maxHp = stageParts.reduce((s, p) => s + p.maxHp, 0) || 1;
+      h.bossHpRatio = curHp / maxHp;
+      h.bossLabel =
+        this.bossStage === 'SHIELD_DOMES'
+          ? 'DREADNOUGHT · SHIELD DOMES'
+          : this.bossStage === 'TURRETS'
+            ? 'DREADNOUGHT · TURRET ARRAY'
+            : 'DREADNOUGHT · REACTOR CORE';
+    } else {
+      h.bossHpRatio = 0;
+      h.bossLabel = '';
+    }
+
     const invQuat = this.tmpQuatB.copy(this.playerQuat).invert();
     const blips: RadarBlip[] = h.radarBlips;
     const markers: ScreenMarker[] = h.markers;
@@ -1101,42 +1651,62 @@ export class Simulation {
       isLocked: false,
     });
 
-    for (const e of this.enemies) {
-      this.tmpVecA.subVectors(e.pos, this.playerPos);
+    const pushTarget = (
+      id: number,
+      worldPos: THREE.Vector3,
+      vel: THREE.Vector3 | null,
+      hpRatio: number,
+      kind: TargetKind,
+      label?: string,
+    ) => {
+      this.tmpVecA.subVectors(worldPos, this.playerPos);
       const dist = this.tmpVecA.length();
       const rel = this.tmpVecB.copy(this.tmpVecA).applyQuaternion(invQuat);
-
       blips.push({
         x: Math.max(-1, Math.min(1, rel.x / RADAR_RANGE)),
         y: Math.max(-1, Math.min(1, -rel.z / RADAR_RANGE)),
         z: Math.max(-1, Math.min(1, rel.y / RADAR_RANGE)),
-        kind: e.kind,
-        isLocked: e.id === this.lockTargetId,
+        kind:
+          kind === 'fighter' || kind === 'gunboat' ? kind : 'boss_part',
+        isLocked: id === this.lockTargetId,
       });
 
-      // Screen projection
-      const proj = this.tmpVecC.copy(e.pos).project(this.camera);
+      const proj = this.tmpVecC.copy(worldPos).project(this.camera);
       const inFront = proj.z >= -1 && proj.z <= 1;
-      const sx = (proj.x * 0.5 + 0.5);
-      const sy = (-proj.y * 0.5 + 0.5);
+      const sx = proj.x * 0.5 + 0.5;
+      const sy = -proj.y * 0.5 + 0.5;
 
-      // Lead indicator projection
-      const tof = dist / LASER_SPEED_PLAYER;
-      const leadWorld = this.tmpVecA.copy(e.pos).addScaledVector(e.vel, tof);
-      const leadProj = leadWorld.project(this.camera);
+      let lx = sx;
+      let ly = sy;
+      if (vel) {
+        const tof = dist / LASER_SPEED_PLAYER;
+        const leadProj = this.tmpVecA.copy(worldPos).addScaledVector(vel, tof).project(this.camera);
+        lx = leadProj.x * 0.5 + 0.5;
+        ly = -leadProj.y * 0.5 + 0.5;
+      }
 
       markers.push({
         x: sx,
         y: sy,
-        leadX: leadProj.x * 0.5 + 0.5,
-        leadY: -leadProj.y * 0.5 + 0.5,
+        leadX: lx,
+        leadY: ly,
         inFront,
         distance: dist,
-        hpRatio: Math.max(0, e.hp / e.maxHp),
-        kind: e.kind,
-        isLocked: e.id === this.lockTargetId,
-        lockProgress: e.id === this.lockTargetId ? this.lockProgress : 0,
+        hpRatio: Math.max(0, hpRatio),
+        kind,
+        isLocked: id === this.lockTargetId,
+        lockProgress: id === this.lockTargetId ? this.lockProgress : 0,
+        label,
       });
+    };
+
+    for (const e of this.enemies) {
+      pushTarget(e.id, e.pos, e.vel, e.hp / e.maxHp, e.kind);
+    }
+    for (const p of this.bossParts) {
+      if (!this.isPartTargetable(p)) continue;
+      p.mesh.getWorldPosition(this.tmpVecA);
+      pushTarget(p.id, this.tmpVecA.clone(), null, p.hp / p.maxHp, p.kind, p.label);
     }
   }
 

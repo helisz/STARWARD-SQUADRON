@@ -17,7 +17,9 @@ export class AudioEngine {
 
   public unlock(): void {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
@@ -48,7 +50,7 @@ export class AudioEngine {
   public updateEngine(active: boolean, throttle: number, boosting: boolean): void {
     if (!this.ctx || !this.engineGain || !this.engineOsc || !this.engineSub) return;
     const now = this.ctx.currentTime;
-    const targetGain = active ? 0.045 + throttle * 0.05 + (boosting ? 0.05 : 0) : 0;
+    const targetGain = active ? 0.04 + throttle * 0.048 + (boosting ? 0.05 : 0) : 0;
     const baseFreq = 58 + throttle * 46 + (boosting ? 38 : 0);
     this.engineGain.gain.setTargetAtTime(targetGain, now, 0.08);
     this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.08);
@@ -103,6 +105,57 @@ export class AudioEngine {
     noise.stop(now + 0.4);
   }
 
+  public playLockTick(locked: boolean): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(locked ? 1320 : 880, now);
+    gain.gain.setValueAtTime(locked ? 0.065 : 0.032, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (locked ? 0.08 : 0.035));
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + (locked ? 0.09 : 0.04));
+  }
+
+  public playIncomingWarning(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1040, now);
+    osc.frequency.setValueAtTime(780, now + 0.055);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  }
+
+  public playWaveClear(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const notes = [440, 554.37, 659.25, 880];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      const t = now + idx * 0.07;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.06, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.24);
+    });
+  }
+
   public playHit(): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
     const now = this.ctx.currentTime;
@@ -138,17 +191,17 @@ export class AudioEngine {
   public playExplosion(large = false): void {
     if (!this.ctx || !this.masterGain || !this.noiseBuffer || this.muted) return;
     const now = this.ctx.currentTime;
-    const dur = large ? 0.65 : 0.34;
+    const dur = large ? 0.7 : 0.34;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(large ? 620 : 900, now);
-    filter.frequency.exponentialRampToValueAtTime(90, now + dur);
+    filter.frequency.setValueAtTime(large ? 640 : 900, now);
+    filter.frequency.exponentialRampToValueAtTime(85, now + dur);
 
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(large ? 0.28 : 0.19, now);
+    gain.gain.setValueAtTime(large ? 0.3 : 0.19, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
     src.connect(filter);

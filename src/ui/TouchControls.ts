@@ -259,9 +259,14 @@ export class TouchControls {
     if (this.stickPointerId !== null) return;
     e.preventDefault();
     this.stickPointerId = e.pointerId;
-    const rect = this.stickBase.getBoundingClientRect();
-    this.stickOriginX = rect.left + rect.width * 0.5;
-    this.stickOriginY = rect.top + rect.height * 0.5;
+    this.stickOriginX = e.clientX;
+    this.stickOriginY = e.clientY;
+    this.stickBase.style.left = `${e.clientX}px`;
+    this.stickBase.style.top = `${e.clientY}px`;
+    this.stickBase.style.position = 'fixed';
+    this.stickBase.style.margin = '0';
+    this.stickBase.style.transform = 'translate(-50%, -50%)';
+    this.stickBase.classList.add('active');
     this.updateStick(e.clientX, e.clientY);
   };
 
@@ -277,6 +282,12 @@ export class TouchControls {
     this.stickYaw = 0;
     this.stickPitch = 0;
     this.stickKnob.style.transform = 'translate(-50%, -50%)';
+    this.stickBase.classList.remove('active');
+    this.stickBase.style.position = '';
+    this.stickBase.style.left = '';
+    this.stickBase.style.top = '';
+    this.stickBase.style.margin = '';
+    this.stickBase.style.transform = '';
   };
 
   private updateStick(clientX: number, clientY: number): void {

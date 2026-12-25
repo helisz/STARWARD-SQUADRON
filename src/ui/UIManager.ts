@@ -1,4 +1,12 @@
-import type { GameScreen, GameSettings, HudSnapshot, ResultData } from '../config/types';
+import {
+  UPGRADE_POOL,
+  type GameScreen,
+  type GameSettings,
+  type HudSnapshot,
+  type ResultData,
+  type UpgradeId,
+  type UpgradeOption,
+} from '../config/types';
 import { TouchControls } from './TouchControls';
 
 export interface UIActions {
@@ -10,6 +18,7 @@ export interface UIActions {
   onToggleMute: () => void;
   onSettingsChange: (next: GameSettings) => void;
   onUnlockAudio: () => void;
+  onPickUpgrade: (id: UpgradeId) => void;
 }
 
 export class UIManager {
@@ -35,6 +44,7 @@ export class UIManager {
   private readonly bootEl: HTMLDivElement;
   private readonly mainMenuEl: HTMLDivElement;
   private readonly pauseMenuEl: HTMLDivElement;
+  private readonly upgradeEl: HTMLDivElement;
   private readonly resultEl: HTMLDivElement;
   private readonly settingsModal: HTMLDivElement;
   private readonly controlsModal: HTMLDivElement;
@@ -159,6 +169,11 @@ export class UIManager {
     });
     this.root.appendChild(this.pauseMenuEl);
 
+    // UPGRADE screen
+    this.upgradeEl = document.createElement('div');
+    this.upgradeEl.className = 'overlay-screen hidden';
+    this.root.appendChild(this.upgradeEl);
+
     // RESULT screen
     this.resultEl = document.createElement('div');
     this.resultEl.className = 'overlay-screen hidden';
@@ -223,6 +238,7 @@ export class UIManager {
     this.bootEl.classList.toggle('hidden', screen !== 'BOOT');
     this.mainMenuEl.classList.toggle('hidden', screen !== 'MAIN_MENU');
     this.pauseMenuEl.classList.toggle('hidden', screen !== 'PAUSE_MENU');
+    this.upgradeEl.classList.toggle('hidden', screen !== 'UPGRADE');
     this.resultEl.classList.toggle('hidden', screen !== 'RESULT');
 
     const inGame = screen === 'IN_GAME_HUD';
@@ -230,6 +246,37 @@ export class UIManager {
     this.pauseBtn.classList.toggle('hidden', !inGame);
     this.hudStats.classList.toggle('hidden', !inGame);
     this.versionBadge.classList.toggle('hidden', screen !== 'MAIN_MENU');
+  }
+
+  public showUpgrades(completedWave: number): void {
+    // Pick 3 random upgrades from UPGRADE_POOL
+    const shuffled = [...UPGRADE_POOL].sort(() => Math.random() - 0.5).slice(0, 3);
+    const cardsHtml = shuffled
+      .map(
+        (u: UpgradeOption) => `
+          <button type="button" class="upgrade-card" data-upgrade="${u.id}" style="border-color: ${u.accent}">
+            <strong style="color: ${u.accent}">${u.title}</strong>
+            <span>${u.desc}</span>
+          </button>
+        `,
+      )
+      .join('');
+
+    this.upgradeEl.innerHTML = `
+      <div class="panel upgrade-panel">
+        <div class="title-tag">WAVE ${completedWave} CLEARED</div>
+        <h2 class="panel-title">SELECT UPGRADE</h2>
+        <div class="upgrade-cards">${cardsHtml}</div>
+      </div>
+    `;
+    this.upgradeEl.querySelectorAll('button[data-upgrade]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = (btn as HTMLButtonElement).dataset.upgrade as UpgradeId;
+        this.actions.onUnlockAudio();
+        this.actions.onPickUpgrade(id);
+      });
+    });
+    this.setScreen('UPGRADE');
   }
 
   public showResult(data: ResultData): void {

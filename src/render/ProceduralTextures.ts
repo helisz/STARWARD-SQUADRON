@@ -26,6 +26,22 @@ function makePixelTexture(
   return tex;
 }
 
+function makeToonGradient(): THREE.DataTexture {
+  // Crisp 4-band stepped cel-shading ramp for retro arcade lighting
+  const colors = new Uint8Array([
+    68, 68, 68, 255,
+    132, 132, 132, 255,
+    198, 198, 198, 255,
+    255, 255, 255, 255,
+  ]);
+  const tex = new THREE.DataTexture(colors, 4, 1, THREE.RGBAFormat);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export interface TexturePack {
   playerHull: THREE.CanvasTexture;
   enemyHull: THREE.CanvasTexture;
@@ -33,69 +49,79 @@ export interface TexturePack {
   asteroid: THREE.CanvasTexture;
   cockpitMetal: THREE.CanvasTexture;
   nebulaSky: THREE.CanvasTexture;
+  toonGradient: THREE.DataTexture;
 }
 
 export function createTexturePack(): TexturePack {
+  const toonGradient = makeToonGradient();
+
   const playerHull = makePixelTexture(64, 64, (ctx, w, h) => {
-    ctx.fillStyle = '#c8d2de';
+    ctx.fillStyle = '#d4dde8';
     ctx.fillRect(0, 0, w, h);
 
-    // Panel grid
-    ctx.fillStyle = '#9aa8b8';
+    // Panel grid with crisp shadow & highlight bevel
+    ctx.fillStyle = '#8b99ab';
     for (let y = 0; y < h; y += 16) ctx.fillRect(0, y, w, 1);
     for (let x = 0; x < w; x += 16) ctx.fillRect(x, 0, 1, h);
 
-    // Subtle grime / rivets
-    ctx.fillStyle = '#7e8c9c';
-    for (let y = 2; y < h; y += 16) {
-      for (let x = 2; x < w; x += 16) {
+    ctx.fillStyle = '#edf3fa';
+    for (let y = 1; y < h; y += 16) ctx.fillRect(1, y, w - 1, 1);
+
+    // Rivets
+    ctx.fillStyle = '#6f7e91';
+    for (let y = 3; y < h; y += 16) {
+      for (let x = 3; x < w; x += 16) {
         ctx.fillRect(x, y, 1, 1);
-        ctx.fillRect(x + 11, y, 1, 1);
-        ctx.fillRect(x, y + 11, 1, 1);
-        ctx.fillRect(x + 11, y + 11, 1, 1);
+        ctx.fillRect(x + 10, y, 1, 1);
+        ctx.fillRect(x, y + 10, 1, 1);
+        ctx.fillRect(x + 10, y + 10, 1, 1);
       }
     }
 
     // Accent racing stripes (amber / crimson original squadron livery)
     ctx.fillStyle = '#e0662e';
     ctx.fillRect(0, 24, w, 6);
-    ctx.fillStyle = '#f2b84b';
+    ctx.fillStyle = '#ffd166';
     ctx.fillRect(0, 31, w, 2);
 
-    // Dark maintenance hatches
-    ctx.fillStyle = '#4c5868';
+    // Dark maintenance hatches + warning ticks
+    ctx.fillStyle = '#404c5c';
     ctx.fillRect(8, 8, 8, 6);
     ctx.fillRect(42, 42, 12, 8);
+    ctx.fillStyle = '#38e8ff';
+    ctx.fillRect(44, 44, 2, 2);
   });
 
   const enemyHull = makePixelTexture(64, 64, (ctx, w, h) => {
-    ctx.fillStyle = '#3b4252';
+    ctx.fillStyle = '#3e4659';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#2b303c';
+    ctx.fillStyle = '#252a36';
     for (let y = 0; y < h; y += 8) ctx.fillRect(0, y, w, 1);
     for (let x = 0; x < w; x += 16) ctx.fillRect(x, 0, 1, h);
 
-    ctx.fillStyle = '#525b70';
+    ctx.fillStyle = '#5c6680';
     ctx.fillRect(4, 4, 24, 12);
     ctx.fillRect(36, 20, 20, 16);
 
-    ctx.fillStyle = '#d93848';
+    ctx.fillStyle = '#ff384d';
     ctx.fillRect(0, 38, w, 4);
+    ctx.fillStyle = '#ffa852';
+    ctx.fillRect(0, 42, w, 1);
   });
 
   const capitalHull = makePixelTexture(
     64,
     64,
     (ctx, w, h) => {
-      ctx.fillStyle = '#5f6978';
+      ctx.fillStyle = '#626d7f';
       ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = '#48505e';
+      ctx.fillStyle = '#3f4756';
       for (let i = 0; i < w; i += 8) {
         ctx.fillRect(0, i, w, 1);
         ctx.fillRect(i, 0, 1, h);
       }
-      // Armor blocks
-      ctx.fillStyle = '#737f91';
+      // Armor blocks & trench detailing
+      ctx.fillStyle = '#7e8ba1';
       ctx.fillRect(2, 2, 12, 5);
       ctx.fillRect(18, 10, 20, 5);
       ctx.fillRect(42, 34, 18, 12);
@@ -103,7 +129,7 @@ export function createTexturePack(): TexturePack {
 
       // Tiny lit windows
       ctx.fillStyle = '#ffe599';
-      for (let i = 0; i < 18; i += 1) {
+      for (let i = 0; i < 20; i += 1) {
         const wx = ((i * 19 + 7) % 60) + 2;
         const wy = ((i * 29 + 11) % 60) + 2;
         ctx.fillRect(wx, wy, 2, 1);
@@ -111,17 +137,18 @@ export function createTexturePack(): TexturePack {
       ctx.fillStyle = '#6cf0ff';
       ctx.fillRect(12, 26, 2, 1);
       ctx.fillRect(48, 14, 2, 1);
+      ctx.fillRect(30, 50, 2, 1);
     },
     true,
   );
 
   const asteroid = makePixelTexture(32, 32, (ctx, w, h) => {
-    ctx.fillStyle = '#4f4a45';
+    ctx.fillStyle = '#575049';
     ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 120; i += 1) {
+    for (let i = 0; i < 130; i += 1) {
       const px = (i * 13 + 3) % w;
       const py = (i * 17 + 7) % h;
-      ctx.fillStyle = i % 3 === 0 ? '#69625c' : i % 3 === 1 ? '#36322f' : '#5b554e';
+      ctx.fillStyle = i % 3 === 0 ? '#786e65' : i % 3 === 1 ? '#36322f' : '#635b52';
       ctx.fillRect(px, py, 2, 2);
     }
     ctx.fillStyle = '#262220';
@@ -130,13 +157,17 @@ export function createTexturePack(): TexturePack {
   });
 
   const cockpitMetal = makePixelTexture(32, 32, (ctx, w, h) => {
-    ctx.fillStyle = '#1e2430';
+    ctx.fillStyle = '#1b2230';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#2c3546';
+    ctx.fillStyle = '#334157';
     ctx.fillRect(0, 0, w, 2);
     ctx.fillRect(0, 16, w, 2);
-    ctx.fillStyle = '#141821';
+    ctx.fillStyle = '#111621';
     ctx.fillRect(0, 14, w, 2);
+    // Subtle scratch / bevel highlights
+    ctx.fillStyle = '#475a75';
+    ctx.fillRect(4, 5, 6, 1);
+    ctx.fillRect(18, 11, 5, 1);
     ctx.fillStyle = '#f2a93b';
     ctx.fillRect(2, 26, 4, 2);
     ctx.fillRect(10, 26, 4, 2);
@@ -144,30 +175,29 @@ export function createTexturePack(): TexturePack {
   });
 
   const nebulaSky = makePixelTexture(512, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#050814';
+    ctx.fillStyle = '#040712';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle deep-space gradient bands
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0.0, '#090b1d');
-    grad.addColorStop(0.45, '#0b1429');
-    grad.addColorStop(0.65, '#19122e');
+    grad.addColorStop(0.0, '#070a1c');
+    grad.addColorStop(0.4, '#0c1833');
+    grad.addColorStop(0.62, '#1d1336');
     grad.addColorStop(1.0, '#04060d');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Pixel nebula clouds (ordered clusters for spatial orientation)
+    // Richer nebula bands for crisp spatial orientation during rolls
     const clouds = [
-      { cx: 120, cy: 112, rx: 95, ry: 28, col: 'rgba(34, 96, 152, 0.32)' },
-      { cx: 150, cy: 108, rx: 58, ry: 18, col: 'rgba(62, 168, 212, 0.22)' },
-      { cx: 360, cy: 140, rx: 105, ry: 26, col: 'rgba(130, 48, 112, 0.28)' },
-      { cx: 390, cy: 136, rx: 60, ry: 16, col: 'rgba(224, 98, 72, 0.18)' },
-      { cx: 260, cy: 76, rx: 70, ry: 18, col: 'rgba(42, 68, 148, 0.25)' },
+      { cx: 120, cy: 112, rx: 105, ry: 30, col: 'rgba(38, 112, 178, 0.34)' },
+      { cx: 150, cy: 106, rx: 62, ry: 18, col: 'rgba(72, 188, 232, 0.25)' },
+      { cx: 360, cy: 140, rx: 115, ry: 28, col: 'rgba(148, 52, 126, 0.30)' },
+      { cx: 392, cy: 135, rx: 64, ry: 17, col: 'rgba(235, 108, 72, 0.22)' },
+      { cx: 260, cy: 76, rx: 78, ry: 20, col: 'rgba(48, 78, 168, 0.28)' },
     ];
     for (const c of clouds) {
-      for (let i = 0; i < 160; i += 1) {
+      for (let i = 0; i < 190; i += 1) {
         const a = i * 2.39996;
-        const r = Math.sqrt(i / 160);
+        const r = Math.sqrt(i / 190);
         const x = Math.round(c.cx + Math.cos(a) * c.rx * r);
         const y = Math.round(c.cy + Math.sin(a) * c.ry * r);
         ctx.fillStyle = c.col;
@@ -175,19 +205,21 @@ export function createTexturePack(): TexturePack {
       }
     }
 
-    // Crisp stars
-    for (let i = 0; i < 420; i += 1) {
+    // Crisp multi-hue stars
+    for (let i = 0; i < 480; i += 1) {
       const sx = (i * 73 + 19) % w;
       const sy = (i * 137 + 41) % h;
-      const bright = i % 19 === 0;
+      const bright = i % 17 === 0;
       ctx.fillStyle =
         i % 29 === 0
           ? '#ffd7a1'
-          : i % 17 === 0
+          : i % 19 === 0
             ? '#9be7ff'
-            : bright
-              ? '#ffffff'
-              : '#9aa8c4';
+            : i % 37 === 0
+              ? '#ff9ec7'
+              : bright
+                ? '#ffffff'
+                : '#9aa8c4';
       ctx.fillRect(sx, sy, bright ? 2 : 1, bright ? 2 : 1);
     }
   });
@@ -199,5 +231,6 @@ export function createTexturePack(): TexturePack {
     asteroid,
     cockpitMetal,
     nebulaSky,
+    toonGradient,
   };
 }
