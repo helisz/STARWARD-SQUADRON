@@ -620,13 +620,30 @@ export class Simulation {
     this.audio.updateEngine(false, 0, false);
   }
 
-  public stepLaunchCruise(dt: number, countdownText: string, fadeAlpha: number): void {
+  public stepLaunchCruise(
+    dt: number,
+    countdownText: string,
+    fadeAlpha: number,
+    entryProgress = 1,
+  ): void {
     const safeDt = Math.min(0.05, dt);
     this.beaconTimer += safeDt;
     this.updateBeacons();
     this.syncPlayerRig(0);
+
+    // Swoop ship / cockpit in from behind the camera into normal play distance
+    const clamped = Math.max(0, Math.min(1, entryProgress));
+    const easeOut = 1 - Math.pow(1 - clamped, 3);
+    const inv = 1 - easeOut;
+    this.space.playerRig.hullGroup.position.set(0, -1.4 * inv, 12.5 * inv);
+    this.space.playerRig.cockpitGroup.position.set(
+      this.space.playerRig.cockpitAnchor.position.x,
+      this.space.playerRig.cockpitAnchor.position.y,
+      this.space.playerRig.cockpitAnchor.position.z + 1.45 * inv,
+    );
+
     this.updateCamera(safeDt);
-    this.space.updateDust(this.playerPos, 0.45);
+    this.space.updateDust(this.playerPos, 0.45 + 0.55 * inv);
     this.syncPoolsToMeshes();
     this.updateHudSnapshot();
     this.hudSnapshot.countdownText = countdownText;
@@ -634,7 +651,7 @@ export class Simulation {
     if (this.viewBlend < 0.5) {
       this.space.playerRig.cockpitPanel.update(this.hudSnapshot);
     }
-    this.audio.updateEngine(true, 0.4, false);
+    this.audio.updateEngine(true, 0.45 + 0.35 * inv, false);
   }
 
   public step(dtRaw: number, input: ControlInput): void {
@@ -683,7 +700,7 @@ export class Simulation {
     // Drift
     this.driftActive = input.drift;
 
-    // Barrel roll
+    // Barrel roll (slow->fast->slow ease-in-out, lateral dodge, missile shatter & laser deflect)
     if (this.rollCooldown > 0) {
       this.rollCooldown = Math.max(0, this.rollCooldown - dt);
     }
@@ -691,20 +708,72 @@ export class Simulation {
       this.rollTimer = 0.48;
       this.rollCooldown = 2.4;
       this.rollDir = input.yaw >= 0 ? -1 : 1;
+      // Vent 20% weapon heat on evasive roll
+      this.heat = Math.max(0, this.heat - 0.2);
+      if (this.heat < 0.25) this.overheated = false;
+      this.audio.playViewToggle(true);
+
       if (this.settings.autoChaseOnRoll && this.view === 'COCKPIT') {
         this.preRollView = 'COCKPIT';
         this.view = 'CHASE';
       }
+
+      // Immediately break lock on all incoming missiles
+      let evadedMissiles = 0;
       for (const m of this.missilePool) {
-        if (m.active && !m.fromPlayer && Math.random() < 0.8) {
+        if (m.active && !m.fromPlayer) {
           m.targetId = null;
+          if (m.pos.distanceTo(this.playerPos) < 95) {
+            m.active = false;
+            evadedMissiles += 1;
+            this.spawnExplosion(m.pos, 1.1, 12);
+            this.spawnShockwave(m.pos, 14, this.colorRingCyan, 0.3);
+          }
         }
+      }
+      if (evadedMissiles > 0) {
+        const bonus = evadedMissiles * 75;
+        this.score += bonus;
+        this.bannerText = `MISSILE EVADED! +${bonus}`;
+        this.bannerTimer = 1.4;
+        this.audio.playWaveClear();
       }
     }
     if (this.rollTimer > 0) {
       this.rollTimer = Math.max(0, this.rollTimer - dt);
       const t = 1 - this.rollTimer / 0.48;
-      this.rollSpinAngle = t * Math.PI * 2 * this.rollDir;
+      // Smooth cubic ease-in-out (slow -> fast -> slow, same 0.48s total duration)
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      this.rollSpinAngle = eased * Math.PI * 2 * this.rollDir;
+
+      // Crisp sideways evasive dodge impulse
+      this.tmpRight.set(1, 0, 0).applyQuaternion(this.playerQuat);
+      this.playerPos.addScaledVector(
+        this.tmpRight,
+        -this.rollDir * Math.sin(t * Math.PI) * 28 * dt,
+      );
+
+      // Continuously deflect nearby enemy missiles & laser bolts during roll i-frames
+      for (const m of this.missilePool) {
+        if (m.active && !m.fromPlayer && m.pos.distanceTo(this.playerPos) < 85) {
+          m.active = false;
+          this.score += 75;
+          this.spawnExplosion(m.pos, 1.0, 10);
+          this.spawnShockwave(m.pos, 14, this.colorRingCyan, 0.28);
+          this.bannerText = 'EVADE! +75';
+          this.bannerTimer = 1.2;
+          this.audio.playHit();
+        }
+      }
+      for (const l of this.lasers) {
+        if (l.active && !l.fromPlayer && l.pos.distanceTo(this.playerPos) < 22) {
+          // Deflect laser harmlessly off to the side
+          l.vel.reflect(this.tmpRight);
+          l.fromPlayer = true;
+          l.life = Math.min(l.life, 0.6);
+        }
+      }
+
       if (this.rollTimer === 0) {
         this.rollSpinAngle = 0;
         if (this.preRollView) {
@@ -1577,6 +1646,8 @@ export class Simulation {
   private syncPlayerRig(yawInput: number): void {
     this.space.playerRig.root.position.copy(this.playerPos);
     this.space.playerRig.root.quaternion.copy(this.playerQuat);
+    this.space.playerRig.hullGroup.position.set(0, 0, 0);
+    this.space.playerRig.cockpitGroup.position.copy(this.space.playerRig.cockpitAnchor.position);
 
     // +Z points toward the chase camera behind the ship:
     // positive rotation.z dips the LEFT wing, negative dips the RIGHT wing.

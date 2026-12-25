@@ -289,9 +289,14 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
   root.add(chaseAnchor);
 
   // First-person cockpit interior frame + diegetic 3D instrument console
+  // Pivoted directly at cockpitAnchor (0, 0.56, -0.55) so camera + cockpit roll rigidly together
   const cockpitGroup = new THREE.Group();
   cockpitGroup.name = 'cockpit_interior';
+  cockpitGroup.position.copy(cockpitAnchor.position);
   root.add(cockpitGroup);
+
+  const cOffY = -cockpitAnchor.position.y;
+  const cOffZ = -cockpitAnchor.position.z;
 
   const frameMat = new THREE.MeshToonMaterial({
     map: textures.cockpitMetal,
@@ -303,14 +308,14 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
 
   // Sloped lower instrument housing (lowered slightly so upper windshield centers cleanly around raised reticle)
   const dash = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.36, 0.54), frameMat);
-  dash.position.set(0, -0.02, -1.46);
+  dash.position.set(0, -0.02 + cOffY, -1.46 + cOffZ);
   dash.rotation.x = 0.22;
   cockpitGroup.add(dash);
 
   // Side console bolsters flanking the screen
   [-0.86, 0.86].forEach((x) => {
     const bolster = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.32, 0.72), frameMat);
-    bolster.position.set(x, 0.06, -1.34);
+    bolster.position.set(x, 0.06 + cOffY, -1.34 + cOffZ);
     bolster.rotation.z = x < 0 ? -0.18 : 0.18;
     cockpitGroup.add(bolster);
   });
@@ -324,29 +329,29 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
     }),
   );
   screenMesh.name = 'cockpit_instrument_screen';
-  screenMesh.position.set(0, 0.13, -1.34);
+  screenMesh.position.set(0, 0.13 + cOffY, -1.34 + cOffZ);
   screenMesh.rotation.x = -0.22;
   cockpitGroup.add(screenMesh);
 
   // Diagonal armored canopy struts framing the pilot viewport
   const strutGeo = new THREE.BoxGeometry(0.065, 1.15, 0.065);
   const strutL = new THREE.Mesh(strutGeo, frameMat);
-  strutL.position.set(-0.84, 0.54, -1.16);
+  strutL.position.set(-0.84, 0.54 + cOffY, -1.16 + cOffZ);
   strutL.rotation.z = -0.32;
   cockpitGroup.add(strutL);
 
   const strutR = new THREE.Mesh(strutGeo, frameMat);
-  strutR.position.set(0.84, 0.54, -1.16);
+  strutR.position.set(0.84, 0.54 + cOffY, -1.16 + cOffZ);
   strutR.rotation.z = 0.32;
   cockpitGroup.add(strutR);
 
   const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.07, 0.08), frameMat);
-  topBar.position.set(0, 1.06, -1.15);
+  topBar.position.set(0, 1.06 + cOffY, -1.15 + cOffZ);
   cockpitGroup.add(topBar);
 
   // Visible sculpted ship nose ahead of the canopy (kept cleanly below the instrument screen)
   const noseCockpit = new THREE.Mesh(noseGeo, hullMat);
-  noseCockpit.position.set(0, -0.32, -3.2);
+  noseCockpit.position.set(0, -0.32 + cOffY, -3.2 + cOffZ);
   cockpitGroup.add(noseCockpit);
 
   return {

@@ -193,36 +193,40 @@ export class HudRenderer {
 
     for (const m of snap.markers) {
       const isBoss = m.kind === 'shield_dome' || m.kind === 'turret' || m.kind === 'reactor';
-      const baseColor =
-        m.isLocked
-          ? '#ffdd57'
-          : m.kind === 'shield_dome'
-            ? '#ff44aa'
-            : m.kind === 'turret' || m.kind === 'gunboat'
-              ? '#ffaa2b'
-              : m.kind === 'reactor'
-                ? '#3be8ff'
-                : '#ff4d5e';
+      const px = Math.round(m.x * w);
+      const py = Math.round(m.y * h);
+      const onScreen = m.inFront && px >= 8 && px <= w - 8 && py >= 8 && py <= h - 8;
 
-      if (!m.inFront) {
-        const dx = (m.x - 0.5) * -1;
-        const dy = (m.y - 0.5) * -1;
+      if (!onScreen) {
+        // Off-screen enemies: subtle thin grey square frame clamped to viewport edge
+        const dirSign = m.inFront ? 1 : -1;
+        const dx = (m.x - 0.5) * dirSign;
+        const dy = (m.y - 0.5) * dirSign;
         const angle = Math.atan2(dy, dx);
-        const rx = w * 0.5 + Math.cos(angle) * Math.min(w * 0.42, 220);
-        const ry = h * 0.5 + Math.sin(angle) * Math.min(h * 0.36, 160);
-        ctx.fillStyle = baseColor;
-        const s = isBoss ? 8 : 6;
-        ctx.fillRect(Math.round(rx - s / 2), Math.round(ry - s / 2), s, s);
+        const rx = Math.max(14, Math.min(w - 14, w * 0.5 + Math.cos(angle) * Math.min(w * 0.44, 260)));
+        const ry = Math.max(14, Math.min(h - 14, h * 0.5 + Math.sin(angle) * Math.min(h * 0.4, 185)));
+        const s = isBoss ? 10 : 8;
+        ctx.strokeStyle = 'rgba(154, 166, 184, 0.85)';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(Math.round(rx - s / 2), Math.round(ry - s / 2), s, s);
         continue;
       }
 
-      const px = Math.round(m.x * w);
-      const py = Math.round(m.y * h);
-      if (px < -24 || px > w + 24 || py < -24 || py > h + 24) continue;
+      // Color states (keeping existing lock-on & gun logic untouched):
+      // - Out of gun range (>340m): subtle grey thin bracket
+      // - In gun range: crisp orange bracket (#ff9f43)
+      // - Full missile lock: crisp red bracket (#ff384d)
+      const isMissileLocked = m.isLocked && m.lockProgress >= 0.99;
+      const inGunRange = m.distance <= 340;
+      const baseColor = isMissileLocked
+        ? '#ff384d'
+        : inGunRange
+          ? '#ff9f43'
+          : '#8e9bae';
 
-      const size = m.isLocked ? 16 : isBoss ? 14 : 10;
+      const size = isMissileLocked ? 16 : m.isLocked ? 15 : isBoss ? 14 : 10;
       ctx.strokeStyle = baseColor;
-      ctx.lineWidth = m.isLocked || isBoss ? 2 : 1.5;
+      ctx.lineWidth = isMissileLocked || m.isLocked || isBoss ? 2 : inGunRange ? 1.5 : 1.1;
 
       const c = 4;
       ctx.beginPath();
@@ -251,7 +255,11 @@ export class HudRenderer {
       if (!isBoss && m.distance < 270) {
         const lx = Math.round(m.leadX * w);
         const ly = Math.round(m.leadY * h);
-        ctx.strokeStyle = m.isLocked ? '#52ff9b' : 'rgba(82, 255, 155, 0.55)';
+        ctx.strokeStyle = isMissileLocked
+          ? '#ff384d'
+          : m.isLocked
+            ? '#ff9f43'
+            : 'rgba(255, 159, 67, 0.55)';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.arc(lx, ly, m.isLocked ? 7 : 5, 0, Math.PI * 2);
@@ -262,8 +270,8 @@ export class HudRenderer {
         ctx.save();
         ctx.font = '8px "Silkscreen", monospace';
         ctx.textAlign = 'center';
-        ctx.fillStyle = m.lockProgress >= 0.99 ? '#52ff9b' : baseColor;
-        const prefix = m.label ? `${m.label} ` : m.lockProgress >= 0.99 ? 'LOCK ' : '';
+        ctx.fillStyle = isMissileLocked ? '#ff384d' : baseColor;
+        const prefix = m.label ? `${m.label} ` : isMissileLocked ? 'LOCK ' : '';
         ctx.fillText(`${prefix}${Math.round(m.distance)}M`, px, py - size - 6);
         ctx.restore();
       }

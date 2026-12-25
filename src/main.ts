@@ -221,9 +221,11 @@ function loop(now: number): void {
       const label = stepIdx > 0 ? String(stepIdx) : 'GO!';
       // Smooth fade-in from pure black across the first ~1.5s
       const fadeAlpha = Math.max(0, Math.min(1, (launchTimer - 1.15) / 1.6));
+      // Smoothly swoop ship/cockpit forward from behind the camera over the 3-2-1 countdown
+      const entryProgress = Math.max(0, Math.min(1, (2.75 - launchTimer) / 2.35));
       // Flush input queue so held buttons don't fire stale taps after countdown
       ui.touchControls.consumeInput();
-      sim.stepLaunchCruise(dt, label, fadeAlpha);
+      sim.stepLaunchCruise(dt, label, fadeAlpha, entryProgress);
       pipeline.setInvertFlash(false);
       pipeline.render(space.scene, sim.camera);
       hud.render(sim.hudSnapshot);
