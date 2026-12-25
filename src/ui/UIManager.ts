@@ -385,6 +385,9 @@ export class UIManager {
     this.resultEl.classList.toggle('hidden', screen !== 'RESULT');
 
     const inGame = screen === 'IN_GAME_HUD';
+    const showUtility = screen === 'MAIN_MENU' || screen === 'PAUSE_MENU';
+    this.audioBtn.classList.toggle('hidden', !showUtility);
+    this.fsBtn.classList.toggle('hidden', !showUtility);
     this.touchControls.setVisible(inGame);
     this.pauseBtn.classList.toggle('hidden', !inGame);
     this.devBtn.classList.toggle('hidden', !inGame);
@@ -483,8 +486,8 @@ export class UIManager {
     const cardsHtml = shuffled
       .map(
         (u: UpgradeOption) => `
-          <button type="button" class="upgrade-card" data-upgrade="${u.id}" style="border-color: ${u.accent}">
-            <div class="upgrade-icon-wrap" style="border-color: ${u.accent}">${this.getUpgradeIconSvg(u.id)}</div>
+          <button type="button" class="upgrade-card" data-upgrade="${u.id}" style="background: ${u.accent}">
+            <div class="upgrade-icon-wrap" style="background: ${u.accent}">${this.getUpgradeIconSvg(u.id)}</div>
             <strong style="color: ${u.accent}">${u.title}</strong>
             <span>${u.desc}</span>
           </button>
@@ -600,13 +603,19 @@ export class UIManager {
             </button>
           </div>
           <div class="setting-row">
-            <span>INTERNAL RES</span>
+            <span>RESOLUTION</span>
             <button type="button" class="toggle-btn on" data-toggle="resolution">
-              ${s.resolution === '720p' ? '1280x720' : '1920x1080'}
+              ${s.resolution === 'native' ? 'NATIVE' : s.resolution === '1080p' ? '1920x1080' : '1280x720'}
             </button>
           </div>
           <div class="setting-row">
-            <span>BAYER DITHER</span>
+            <span>ANTI-ALIASING</span>
+            <button type="button" class="toggle-btn ${s.antialias ? 'on' : ''}" data-toggle="antialias">
+              ${s.antialias ? 'MSAA 4X' : 'OFF'}
+            </button>
+          </div>
+          <div class="setting-row">
+            <span>RETRO DITHER</span>
             <button type="button" class="toggle-btn ${s.dither ? 'on' : ''}" data-toggle="dither">
               ${s.dither ? 'ON' : 'OFF'}
             </button>
@@ -690,8 +699,14 @@ export class UIManager {
         const key = (btn as HTMLButtonElement).dataset.toggle;
         if (key === 'muted') this.settings.muted = !this.settings.muted;
         if (key === 'resolution') {
-          this.settings.resolution = this.settings.resolution === '1080p' ? '720p' : '1080p';
+          this.settings.resolution =
+            this.settings.resolution === 'native'
+              ? '1080p'
+              : this.settings.resolution === '1080p'
+                ? '720p'
+                : 'native';
         }
+        if (key === 'antialias') this.settings.antialias = !this.settings.antialias;
         if (key === 'dither') this.settings.dither = !this.settings.dither;
         if (key === 'dust') this.settings.dust = !this.settings.dust;
         if (key === 'fog') this.settings.fog = !this.settings.fog;

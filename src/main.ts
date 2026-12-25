@@ -21,6 +21,7 @@ const audio = new AudioEngine(settings);
 const pipeline = new PixelPipeline(
   gameCanvas,
   settings.resolution,
+  settings.antialias,
   settings.dither,
   settings.brightness,
 );
@@ -113,6 +114,7 @@ function applySettings(next: GameSettings): void {
   saveSettings(settings);
   audio.setMuted(settings.muted);
   audio.setVolume(settings.volume);
+  pipeline.setAntialias(settings.antialias);
   pipeline.setDither(settings.dither);
   pipeline.setBrightness(settings.brightness);
   pipeline.setTier(settings.resolution, window.innerWidth, window.innerHeight);

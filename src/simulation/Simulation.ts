@@ -851,20 +851,17 @@ export class Simulation {
       this.rollCooldown = Math.max(0, this.rollCooldown - dt);
     }
     if (input.rollPressed && this.rollCooldown <= 0 && this.rollTimer <= 0) {
+      this.rollDuration = 1.2;
+      this.rollTimer = 1.2;
+      this.rollCooldown = 2.6;
       if (Math.abs(input.pitch) > Math.abs(input.yaw) && Math.abs(input.pitch) > 0.15) {
         this.rollMode = 'BACKFLIP';
-        this.rollDuration = 2.0;
-        this.rollTimer = 2.0;
-        this.rollCooldown = 3.2;
         this.rollDir = 1;
         this.loopBasePos.copy(this.playerPos);
         this.loopBaseQuat.copy(this.playerQuat);
         this.loopSideSign = input.yaw < 0 ? -1 : 1;
       } else {
         this.rollMode = 'SIDE';
-        this.rollDuration = 0.48;
-        this.rollTimer = 0.48;
-        this.rollCooldown = 2.4;
         this.rollDir = input.yaw < 0 ? 1 : -1;
       }
       // Vent 20% weapon heat on evasive roll
@@ -903,16 +900,16 @@ export class Simulation {
       this.rollTimer = Math.max(0, this.rollTimer - dt);
       const t = 1 - this.rollTimer / this.rollDuration;
       if (this.rollMode === 'BACKFLIP') {
-        // 2.0s Star Fox-style big vertical 360° Somersault loop in 3D space
+        // 1.2s Star Fox-style vertical 360° Somersault loop in 3D space
         const smooth = t * t * (3 - 2 * t);
         const eased = t * 0.35 + smooth * 0.65;
         const theta = eased * Math.PI * 2;
         this.rollSpinAngle = 0;
         this.rollPitchAngle = theta;
 
-        const loopRadius = 32;
+        const loopRadius = 26;
         const localY = loopRadius * (1 - Math.cos(theta));
-        const localZ = -loopRadius * Math.sin(theta) - 26 * t;
+        const localZ = -loopRadius * Math.sin(theta) - 22 * t;
         this.tmpVecA.set(0, localY, localZ).applyQuaternion(this.loopBaseQuat);
         this.playerPos.copy(this.loopBasePos).add(this.tmpVecA);
         this.playerQuat.copy(this.loopBaseQuat);
@@ -922,15 +919,15 @@ export class Simulation {
           .multiplyScalar(Math.max(58, this.speed));
         this.playerVel.copy(this.tmpVecB);
       } else {
-        // Smooth cubic ease-in-out (slow -> fast -> slow, 0.48s total duration)
+        // Smooth cubic ease-in-out (slow -> fast -> slow, unified 1.2s duration)
         const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
         this.rollPitchAngle = 0;
         this.rollSpinAngle = eased * Math.PI * 2 * this.rollDir;
-        // Crisp sideways evasive dodge impulse
+        // Smooth sideways evasive dodge impulse
         this.tmpRight.set(1, 0, 0).applyQuaternion(this.playerQuat);
         this.playerPos.addScaledVector(
           this.tmpRight,
-          -this.rollDir * Math.sin(t * Math.PI) * 28 * dt,
+          -this.rollDir * Math.sin(t * Math.PI) * 18 * dt,
         );
       }
 

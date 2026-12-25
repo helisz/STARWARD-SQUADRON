@@ -149,13 +149,15 @@ const POST_FRAG = /* glsl */ `
       c += vec3(0.38, 0.03, 0.05) * edgeMask * uDangerFx;
     }
 
-    // Optional subtle ordered dither & quantization
+    // Optional retro dither & quantization (disabled by default for full smooth HD color)
     if (uDither > 0.5) {
       float b = bayer4x4(floor(vUv * uResolution)) - 0.5;
       c += b * (0.55 / uColorLevels);
+      c = clamp(c, 0.0, 1.0);
+      c = floor(c * uColorLevels + 0.5) / uColorLevels;
+    } else {
+      c = clamp(c, 0.0, 1.0);
     }
-    c = clamp(c, 0.0, 1.0);
-    c = floor(c * uColorLevels + 0.5) / uColorLevels;
 
     if (uInvertFlash > 0.5) {
       c = vec3(1.0) - c;
@@ -177,19 +179,27 @@ export class PixelPipeline {
   private readonly blurMat: THREE.ShaderMaterial;
   private readonly postMaterial: THREE.ShaderMaterial;
   private readonly quadMesh: THREE.Mesh;
-  private tier: ResolutionTier = '1080p';
+  private tier: ResolutionTier = 'native';
+  private antialias = true;
   private renderWidth = 1920;
   private renderHeight = 1080;
 
-  constructor(canvas: HTMLCanvasElement, tier: ResolutionTier, dither: boolean, brightness = 1.18) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    tier: ResolutionTier,
+    antialias: boolean,
+    dither: boolean,
+    brightness = 1.18,
+  ) {
     this.tier = tier;
+    this.antialias = antialias;
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: false,
+      antialias: true,
       powerPreference: 'high-performance',
       alpha: false,
     });
-    this.renderer.setPixelRatio(1);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
 
@@ -255,6 +265,15 @@ export class PixelPipeline {
     this.resize(viewportWidth, viewportHeight);
   }
 
+  public setAntialias(enabled: boolean): void {
+    if (this.antialias === enabled) return;
+    this.antialias = enabled;
+    this.target.dispose();
+    this.target = this.createSceneTarget(this.renderWidth, this.renderHeight);
+    this.extractMat.uniforms.tDiffuse.value = this.target.texture;
+    this.postMaterial.uniforms.tDiffuse.value = this.target.texture;
+  }
+
   public setDither(enabled: boolean): void {
     this.postMaterial.uniforms.uDither.value = enabled ? 1.0 : 0.0;
   }
@@ -284,17 +303,21 @@ export class PixelPipeline {
   public resize(viewportWidth: number, viewportHeight: number): void {
     const safeW = Math.max(1, Math.floor(viewportWidth));
     const safeH = Math.max(1, Math.floor(viewportHeight));
-    const aspect = safeW / safeH;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const nativeW = Math.max(320, Math.round(safeW * dpr));
+    const nativeH = Math.max(240, Math.round(safeH * dpr));
 
-    const baseHeight = this.tier === '720p' ? 720 : 1080;
-    if (aspect >= 1) {
-      this.renderHeight = baseHeight;
-      this.renderWidth = Math.max(240, Math.round(baseHeight * aspect));
+    if (this.tier === 'native') {
+      this.renderWidth = nativeW;
+      this.renderHeight = nativeH;
     } else {
-      this.renderWidth = Math.round(baseHeight * 0.85);
-      this.renderHeight = Math.max(320, Math.round(this.renderWidth / aspect));
+      const capHeight = this.tier === '720p' ? 720 : 1080;
+      const scale = Math.min(1, capHeight / Math.max(1, nativeH));
+      this.renderWidth = Math.max(320, Math.round(nativeW * scale));
+      this.renderHeight = Math.max(240, Math.round(nativeH * scale));
     }
 
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(safeW, safeH, false);
 
     if (this.target.width !== this.renderWidth || this.target.height !== this.renderHeight) {
@@ -380,6 +403,9 @@ export class PixelPipeline {
   }
 
   private createSceneTarget(width: number, height: number): THREE.WebGLRenderTarget {
+    const maxSamples = this.renderer.capabilities.isWebGL2
+      ? Math.min(4, this.renderer.capabilities.maxSamples || 4)
+      : 0;
     return new THREE.WebGLRenderTarget(width, height, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
@@ -387,7 +413,7 @@ export class PixelPipeline {
       depthBuffer: true,
       stencilBuffer: false,
       generateMipmaps: false,
-      samples: 0,
+      samples: this.antialias ? maxSamples : 0,
     });
   }
 

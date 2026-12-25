@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ENERGY_PRESETS, type EnergyPreset, type HudSnapshot } from '../config/types';
 
 /**
- * High-contrast 1024x512 diegetic 3D cockpit dashboard screen (NearestFilter).
+ * High-DPI 2048x1024 (2x supersampled) diegetic 3D cockpit avionics display.
  * Includes 4 clickable physical mode switches (BAL / WPN / SHD / ENG) along the top edge
  * so 1P view replaces the floating bottom energy strip with real cockpit switches.
  */
@@ -13,16 +13,18 @@ export class CockpitPanel {
 
   constructor() {
     this.canvas = document.createElement('canvas');
-    this.canvas.width = 1024;
-    this.canvas.height = 512;
+    this.canvas.width = 2048;
+    this.canvas.height = 1024;
     const ctx = this.canvas.getContext('2d')!;
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
     this.ctx = ctx;
 
     this.texture = new THREE.CanvasTexture(this.canvas);
-    this.texture.minFilter = THREE.NearestFilter;
-    this.texture.magFilter = THREE.NearestFilter;
-    this.texture.generateMipmaps = false;
+    this.texture.minFilter = THREE.LinearMipmapLinearFilter;
+    this.texture.magFilter = THREE.LinearFilter;
+    this.texture.generateMipmaps = true;
+    this.texture.anisotropy = 8;
     this.texture.colorSpace = THREE.SRGBColorSpace;
   }
 
@@ -31,8 +33,7 @@ export class CockpitPanel {
    * to one of the 4 top-row mode switches, or null if outside the switch bar.
    */
   public hitTestModeSwitch(u: number, v: number): EnergyPreset | null {
-    // Top switch bar occupies canvas y = 14..78 -> v = 1 - y/512 => v in [0.82, 1.0]
-    // Generous vertical hitbox (v >= 0.78) for effortless touch taps
+    // Top switch bar occupies logical y = 14..78 -> v = 1 - y/512 => v in [0.82, 1.0]
     if (v < 0.78 || u < 0.02 || u > 0.98) return null;
     const presets: EnergyPreset[] = ['BAL', 'WPN', 'SHD', 'ENG'];
     const idx = Math.min(3, Math.max(0, Math.floor(((u - 0.02) / 0.96) * 4)));
@@ -41,25 +42,26 @@ export class CockpitPanel {
 
   public update(snap: HudSnapshot): void {
     const ctx = this.ctx;
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
     const w = 1024;
     const h = 512;
 
-    // Metallic bezel surround
-    ctx.fillStyle = '#242e40';
+    // Brushed metallic avionics bezel surround
+    ctx.fillStyle = '#1b2434';
     ctx.fillRect(0, 0, w, h);
 
-    ctx.strokeStyle = '#6d83a6';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(5, 5, w - 10, h - 10);
-    ctx.strokeStyle = '#090e17';
+    ctx.strokeStyle = '#6480a8';
     ctx.lineWidth = 4;
-    ctx.strokeRect(12, 12, w - 24, h - 24);
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.strokeStyle = '#080e18';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(11, 11, w - 22, h - 22);
 
     // === ROW 1 (TOP EDGE): 4 CLICKABLE MODE SWITCHES (BAL / WPN / SHD / ENG) ===
     const modes: { id: EnergyPreset; label: string; color: string }[] = [
       { id: 'BAL', label: 'BAL', color: '#ffd166' },
-      { id: 'WPN', label: 'WPN', color: '#52ff9b' },
-      { id: 'SHD', label: 'SHD', color: '#38f0ff' },
+      { id: 'WPN', label: 'WPN', color: '#3ef2a8' },
+      { id: 'SHD', label: 'SHD', color: '#44d2ff' },
       { id: 'ENG', label: 'ENG', color: '#ff9f43' },
     ];
     const swGap = 14;
@@ -72,18 +74,18 @@ export class CockpitPanel {
       const x = swMargin + idx * (swW + swGap);
       const active = snap.energyPreset === m.id;
 
-      ctx.fillStyle = active ? m.color : '#0b1322';
+      ctx.fillStyle = active ? m.color : '#0a1324';
       ctx.fillRect(x, swY, swW, swH);
 
-      ctx.strokeStyle = active ? '#ffffff' : '#536b8f';
-      ctx.lineWidth = active ? 4 : 3;
+      ctx.strokeStyle = active ? '#ffffff' : '#4a658c';
+      ctx.lineWidth = active ? 3.5 : 2;
       ctx.strokeRect(x, swY, swW, swH);
 
       // Physical switch indicator LED on left of button
       ctx.fillStyle = active ? '#06101e' : m.color;
-      ctx.fillRect(x + 14, swY + 18, 14, 20);
+      ctx.fillRect(x + 14, swY + 18, 12, 20);
 
-      ctx.font = 'bold 28px monospace';
+      ctx.font = '700 28px "Chakra Petch", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = active ? '#050b16' : m.color;
@@ -91,37 +93,37 @@ export class CockpitPanel {
     });
 
     // === ROW 2: COMPACT TELEMETRY STRIP ===
-    ctx.fillStyle = '#050a14';
+    ctx.fillStyle = '#050b16';
     ctx.fillRect(22, 84, w - 44, 46);
-    ctx.strokeStyle = '#4e678c';
+    ctx.strokeStyle = '#47628a';
     ctx.lineWidth = 2;
     ctx.strokeRect(22, 84, w - 44, 46);
 
     // EMP badge
-    ctx.fillStyle = snap.empReady ? '#c084fc' : '#2a3347';
+    ctx.fillStyle = snap.empReady ? '#b78cff' : '#263145';
     ctx.fillRect(34, 93, 86, 28);
-    ctx.font = 'bold 19px monospace';
+    ctx.font = '700 18px "Chakra Petch", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = snap.empReady ? '#090612' : '#7b8ba6';
     ctx.fillText('EMP', 77, 108);
 
     // Center Wave / Boss readout
-    ctx.font = 'bold 24px monospace';
+    ctx.font = '700 23px "Chakra Petch", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffe066';
     const modeStr =
       snap.bossStage !== 'NONE'
         ? `BOSS: ${snap.bossStage.replace('_', ' ')}`
-        : `WAVE ${snap.wave}/${snap.maxWaves} · TGT ${snap.enemiesRemaining}`;
+        : `WAVE ${snap.wave}/${snap.maxWaves}  ·  TGT ${snap.enemiesRemaining}`;
     ctx.fillText(modeStr, w * 0.49, 108);
 
     // Right Missile & Kill count
-    ctx.font = 'bold 23px monospace';
+    ctx.font = '700 22px "JetBrains Mono", monospace';
     ctx.textAlign = 'right';
     ctx.fillStyle = snap.missiles > 0 ? '#ffaa38' : '#ff384d';
     ctx.fillText(`MSL ${snap.missiles}`, w - 155, 108);
-    ctx.fillStyle = '#52ff9b';
+    ctx.fillStyle = '#3ef2a8';
     ctx.fillText(`K ${snap.kills}`, w - 34, 108);
 
     // === MAIN INSTRUMENT ROW (y = 140..492, height = 352) ===
@@ -239,12 +241,13 @@ export class CockpitPanel {
     const ctx = this.ctx;
     const clamped = Math.max(0, Math.min(1, ratio));
 
-    ctx.font = 'bold 23px monospace';
+    ctx.font = '700 22px "Chakra Petch", sans-serif';
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
     ctx.fillStyle = color;
     ctx.fillText(label, x, y);
 
+    ctx.font = '700 22px "JetBrains Mono", monospace';
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffffff';
     ctx.fillText(valueText, x + w, y);
@@ -299,7 +302,7 @@ export class CockpitPanel {
       ctx.fillRect(x + pad, sy, w - pad * 2, segH);
     }
 
-    ctx.font = 'bold 22px monospace';
+    ctx.font = '700 22px "Chakra Petch", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillStyle = highlighted ? '#ffffff' : color;
