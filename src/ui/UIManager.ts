@@ -580,6 +580,8 @@ export class UIManager {
         <button type="button" class="dev-btn" data-dev="w1">W1</button>
         <button type="button" class="dev-btn" data-dev="w2">W2</button>
         <button type="button" class="dev-btn" data-dev="w3">W3</button>
+        <button type="button" class="dev-btn" data-dev="w4">W4</button>
+        <button type="button" class="dev-btn" data-dev="w5">W5</button>
       </div>
       <div class="dev-sub">JUMP BOSS</div>
       <div class="dev-row">
@@ -627,6 +629,10 @@ export class UIManager {
           this.actions.dev.onJumpWave(2);
         } else if (act === 'w3') {
           this.actions.dev.onJumpWave(3);
+        } else if (act === 'w4') {
+          this.actions.dev.onJumpWave(4);
+        } else if (act === 'w5') {
+          this.actions.dev.onJumpWave(5);
         } else if (act === 'b1') {
           this.actions.dev.onJumpBoss('SHIELD_DOMES');
         } else if (act === 'b2') {

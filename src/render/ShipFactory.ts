@@ -377,19 +377,21 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
 }
 
 export function createEnemyMesh(
-  kind: 'fighter' | 'gunboat',
+  kind: 'fighter' | 'gunboat' | 'elite',
   textures: TexturePack,
 ): EnemyMeshRig {
   const group = new THREE.Group();
   const hullMat = new THREE.MeshToonMaterial({
     map: textures.enemyHull,
     gradientMap: textures.toonGradient,
-    emissive: 0x263047,
-    emissiveIntensity: 0.45,
+    emissive: kind === 'elite' ? 0x3b1f2e : 0x263047,
+    emissiveIntensity: kind === 'elite' ? 0.55 : 0.45,
   });
-  const glowMat = new THREE.MeshBasicMaterial({ color: kind === 'fighter' ? 0xff4252 : 0xffaa2b });
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: kind === 'elite' ? 0xff2e63 : kind === 'fighter' ? 0xff4252 : 0xffaa2b,
+  });
   const darkMat = new THREE.MeshToonMaterial({
-    color: 0x525e7a,
+    color: kind === 'elite' ? 0x333a4f : 0x525e7a,
     gradientMap: textures.toonGradient,
     emissive: 0x1a2233,
     emissiveIntensity: 0.35,
@@ -423,6 +425,52 @@ export function createEnemyMesh(
     const eye = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.42, 0.3), glowMat);
     eye.position.set(0, 0.1, -0.82);
     group.add(eye);
+  } else if (kind === 'elite') {
+    // Larger, aggressive twin-dagger Elite Ace interceptor (~1.55x fighter silhouette)
+    const goldMat = new THREE.MeshToonMaterial({
+      color: 0xffc857,
+      gradientMap: textures.toonGradient,
+      emissive: 0x4a3310,
+      emissiveIntensity: 0.45,
+    });
+    const corePod = new THREE.Mesh(new THREE.IcosahedronGeometry(1.45, 1), hullMat);
+    corePod.scale.set(1.1, 0.85, 1.45);
+    group.add(corePod);
+
+    const noseBlade = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.8, 6), darkMat);
+    noseBlade.rotation.x = -Math.PI / 2;
+    noseBlade.position.set(0, 0, -2.55);
+    group.add(noseBlade);
+
+    // Bent dagger wings (upper & lower swept blades on both sides)
+    [-1, 1].forEach((side) => {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.42, 1.1), darkMat);
+      strut.position.set(side * 1.9, 0, 0.1);
+      group.add(strut);
+
+      const upperBlade = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.5, 5.2), hullMat);
+      upperBlade.position.set(side * 3.15, 0.95, -0.2);
+      upperBlade.rotation.z = side * 0.34;
+      group.add(upperBlade);
+
+      const lowerBlade = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.5, 5.2), hullMat);
+      lowerBlade.position.set(side * 3.15, -0.95, -0.2);
+      lowerBlade.rotation.z = side * -0.34;
+      group.add(lowerBlade);
+
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 5.4), goldMat);
+      trim.position.set(side * 3.45, 0, -0.2);
+      group.add(trim);
+
+      const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.44, 0.9, 6), glowMat);
+      eng.rotation.x = Math.PI / 2;
+      eng.position.set(side * 1.05, 0, 1.85);
+      group.add(eng);
+    });
+
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.48, 0.45), glowMat);
+    visor.position.set(0, 0.28, -1.65);
+    group.add(visor);
   } else {
     const body = new THREE.Mesh(new THREE.BoxGeometry(3.5, 1.85, 5.4), hullMat);
     group.add(body);

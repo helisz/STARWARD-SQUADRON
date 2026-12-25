@@ -70,7 +70,7 @@ interface ShockwaveRing {
 
 interface EnemyShip {
   id: number;
-  kind: 'fighter' | 'gunboat';
+  kind: 'fighter' | 'gunboat' | 'elite';
   pos: THREE.Vector3;
   vel: THREE.Vector3;
   quat: THREE.Quaternion;
@@ -97,7 +97,7 @@ interface BossPart {
   alive: boolean;
 }
 
-const MAX_WAVES = 3;
+const MAX_WAVES = 5;
 const LASER_SPEED_PLAYER = 300;
 const LASER_SPEED_ENEMY = 150;
 const RADAR_RANGE = 380;
@@ -253,7 +253,7 @@ export class Simulation {
     this.onResult = onResult;
     this.onRequestUpgrade = onRequestUpgrade;
 
-    this.camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.25, 2200);
+    this.camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.25, 9000);
 
     for (let i = 0; i < MAX_LASERS; i += 1) {
       this.lasers.push({
@@ -410,13 +410,78 @@ export class Simulation {
     for (const m of this.missilePool) m.active = false;
     if (this.wave < MAX_WAVES) {
       this.wave += 1;
-      this.pendingSpawnBoss = false;
+      this.pendingSpawnBoss = this.wave === MAX_WAVES;
     } else {
       this.pendingSpawnBoss = true;
     }
     this.pendingSpawnTimer = 1.0;
     this.bannerText = '';
     this.bannerTimer = 0;
+  }
+
+  /**
+   * Retries ONLY the current wave/boss stage, preserving wave progress and earned upgrades.
+   */
+  public retryCurrentStage(): void {
+    this.playerPos.set(0, 8, 95);
+    this.playerVel.set(0, 0, -45);
+    this.playerQuat.identity();
+    this.throttle = 0.55;
+    this.speed = 45;
+    this.hull = this.maxHull;
+    this.shield = this.maxShield;
+    this.shieldRegenDelay = 0;
+    this.shieldHitTimer = 0;
+    this.shieldBreakFlash = 0;
+    this.heat = 0;
+    this.overheated = false;
+    this.fireCooldown = 0;
+    this.boostEnergy = 1.0;
+    this.boostActive = false;
+    this.driftActive = false;
+    this.rollTimer = 0;
+    this.rollCooldown = 0;
+    this.rollSpinAngle = 0;
+    this.preRollView = null;
+    this.missiles = this.maxMissiles;
+    this.empCooldown = 0;
+    this.waveClearDelay = 0;
+    this.waitingForUpgrade = false;
+    this.hitMarkerTimer = 0;
+    this.killMarkerTimer = 0;
+    this.lockTargetId = null;
+    this.lockProgress = 0;
+    this.shakeTimer = 0;
+    this.hitstopTimer = 0;
+    this.finished = false;
+    this.bossStage = 'NONE';
+    this.bossParts = [];
+    this.bossDefeated = false;
+
+    this.space.capitalRig.shieldDomes.forEach((m) => {
+      m.visible = true;
+    });
+    this.space.capitalRig.turrets.forEach((m) => {
+      m.visible = true;
+    });
+    this.space.capitalRig.reactorCore.visible = false;
+
+    for (const l of this.lasers) l.active = false;
+    for (const m of this.missilePool) m.active = false;
+    for (const s of this.smokePool) s.active = false;
+    for (const e of this.explosions) e.active = false;
+    for (const r of this.shockwaves) r.active = false;
+    this.enemies.length = 0;
+    this.space.clearEnemyMeshes();
+
+    this.pendingSpawnTimer = 1.0;
+    this.pendingSpawnBoss = this.wave >= MAX_WAVES;
+    this.bannerText = '';
+    this.bannerTimer = 0;
+    this.syncPlayerRig(0);
+    this.updateCamera(1);
+    this.syncPoolsToMeshes();
+    this.updateHudSnapshot();
   }
 
   public isGodMode(): boolean {
@@ -469,6 +534,9 @@ export class Simulation {
     this.pendingSpawnBoss = false;
     this.wave = Math.max(1, Math.min(MAX_WAVES, waveNum));
     this.spawnWave(this.wave);
+    if (this.wave === MAX_WAVES) {
+      this.startCapitalBoss();
+    }
     this.updateHudSnapshot();
   }
 
@@ -933,13 +1001,14 @@ export class Simulation {
       if (this.pendingSpawnTimer === 0) {
         if (this.pendingSpawnBoss) {
           this.pendingSpawnBoss = false;
+          this.spawnWave(MAX_WAVES);
           this.startCapitalBoss();
         } else {
           this.spawnWave(this.wave);
         }
       }
     } else if (this.bossStage === 'NONE' && !this.bossDefeated) {
-      // Wave completion check -> trigger blackout 3-card upgrade screen
+      // Wave completion check -> trigger blackout 3-card upgrade screen (W1..W4)
       if (this.enemies.length === 0) {
         this.waveClearDelay += dt;
         if (this.waveClearDelay >= 1.2) {
@@ -968,11 +1037,19 @@ export class Simulation {
   }
 
   private spawnWave(waveNum: number): void {
-    const fighters = 3 + waveNum * 2;
-    const gunboats = waveNum >= 2 ? waveNum - 1 : 0;
+    // 5-stage campaign roster:
+    // W1: 5 fighters
+    // W2: 7 fighters + 1 gunboat
+    // W3: 6 fighters + 1 gunboat + 2 ELITES
+    // W4: 6 fighters + 2 gunboats + 3 ELITES
+    // W5: 3 ELITES + DREADNOUGHT BOSS (spawned right after)
+    const fighters = waveNum === 1 ? 5 : waveNum === 2 ? 7 : waveNum <= 4 ? 6 : 0;
+    const gunboats = waveNum === 2 || waveNum === 3 ? 1 : waveNum === 4 ? 2 : 0;
+    const elites = waveNum === 3 ? 2 : waveNum >= 4 ? 3 : 0;
+    const baseFighterHp = 38 + waveNum * 8;
 
     for (let i = 0; i < fighters; i += 1) {
-      const angle = (i / fighters) * Math.PI * 2;
+      const angle = (i / Math.max(1, fighters)) * Math.PI * 2;
       const dist = 115 + Math.random() * 55;
       const pos = new THREE.Vector3(
         this.playerPos.x + Math.cos(angle) * dist,
@@ -986,8 +1063,8 @@ export class Simulation {
         pos,
         vel: new THREE.Vector3(),
         quat: new THREE.Quaternion(),
-        hp: 38 + waveNum * 8,
-        maxHp: 38 + waveNum * 8,
+        hp: baseFighterHp,
+        maxHp: baseFighterHp,
         radius: 4.5,
         fireCooldown: 1.0 + Math.random() * 1.4,
         missileCooldown: 99,
@@ -996,6 +1073,35 @@ export class Simulation {
         hitFlash: 0,
       });
       this.space.ensureEnemyMesh(id, 'fighter');
+    }
+
+    for (let i = 0; i < elites; i += 1) {
+      const angle = (i / Math.max(1, elites)) * Math.PI * 2 + 0.5;
+      const dist = 125 + Math.random() * 35;
+      const pos = new THREE.Vector3(
+        this.playerPos.x + Math.cos(angle) * dist,
+        this.playerPos.y + 12 + (Math.random() - 0.5) * 32,
+        this.playerPos.z - 140 + Math.sin(angle) * dist,
+      );
+      const id = this.nextEnemyId++;
+      // Elite Ace: larger hitbox (6.8), 2x fighter HP, aggressive fire & homing missiles
+      const eliteHp = baseFighterHp * 2;
+      this.enemies.push({
+        id,
+        kind: 'elite',
+        pos,
+        vel: new THREE.Vector3(),
+        quat: new THREE.Quaternion(),
+        hp: eliteHp,
+        maxHp: eliteHp,
+        radius: 6.8,
+        fireCooldown: 0.75 + Math.random() * 0.55,
+        missileCooldown: 4.8 + Math.random() * 2.4,
+        orbitPhase: angle,
+        orbitRadius: 68 + Math.random() * 26,
+        hitFlash: 0,
+      });
+      this.space.ensureEnemyMesh(id, 'elite');
     }
 
     for (let i = 0; i < gunboats; i += 1) {
@@ -1023,7 +1129,8 @@ export class Simulation {
       this.space.ensureEnemyMesh(id, 'gunboat');
     }
 
-    this.bannerText = `WAVE ${waveNum} / ${MAX_WAVES}`;
+    this.bannerText =
+      waveNum === MAX_WAVES ? `WAVE ${waveNum} / ${MAX_WAVES} · FINAL ASSAULT` : `WAVE ${waveNum} / ${MAX_WAVES}`;
     this.bannerTimer = 2.0;
   }
 
@@ -1304,7 +1411,7 @@ export class Simulation {
         continue;
       }
 
-      e.orbitPhase += dt * (e.kind === 'fighter' ? 0.65 : 0.28);
+      e.orbitPhase += dt * (e.kind === 'elite' ? 0.88 : e.kind === 'fighter' ? 0.65 : 0.28);
       e.hitFlash = Math.max(0, e.hitFlash - dt);
 
       const targetPos = this.tmpVecA.set(
@@ -1314,10 +1421,10 @@ export class Simulation {
       );
 
       this.tmpVecB.subVectors(targetPos, e.pos);
-      const desiredSpeed = e.kind === 'fighter' ? 42 : 24;
+      const desiredSpeed = e.kind === 'elite' ? 54 : e.kind === 'fighter' ? 42 : 24;
       if (this.tmpVecB.lengthSq() > 1) {
         this.tmpVecB.normalize().multiplyScalar(desiredSpeed);
-        e.vel.lerp(this.tmpVecB, Math.min(1, dt * 1.8));
+        e.vel.lerp(this.tmpVecB, Math.min(1, dt * (e.kind === 'elite' ? 2.5 : 1.8)));
       }
       e.pos.addScaledVector(e.vel, dt);
 
@@ -1334,40 +1441,46 @@ export class Simulation {
         rig.hullMat.emissiveIntensity = 0.9;
       } else {
         rig.hullMat.emissive.copy(this.colorEnemyEmissive);
-        rig.hullMat.emissiveIntensity = 0.45;
+        rig.hullMat.emissiveIntensity = e.kind === 'elite' ? 0.55 : 0.45;
       }
 
-      // Enemy laser fire
+      // Enemy laser fire (Elites attack much more aggressively)
       e.fireCooldown -= dt;
       const dist = e.pos.distanceTo(this.playerPos);
-      if (e.fireCooldown <= 0 && dist < 245) {
-        e.fireCooldown = e.kind === 'fighter' ? 1.8 + Math.random() * 1.2 : 1.15 + Math.random() * 0.7;
+      if (e.fireCooldown <= 0 && dist < 285) {
+        e.fireCooldown =
+          e.kind === 'elite'
+            ? 0.78 + Math.random() * 0.52
+            : e.kind === 'fighter'
+              ? 1.8 + Math.random() * 1.2
+              : 1.15 + Math.random() * 0.7;
         const bolt = this.lasers.find((l) => !l.active);
         if (bolt) {
           bolt.active = true;
           bolt.fromPlayer = false;
           bolt.pos.copy(e.pos);
+          const spread = e.kind === 'elite' ? 9 : 14;
           this.tmpVecC
             .copy(this.playerPos)
-            .addScaledVector(this.playerVel, 0.25)
+            .addScaledVector(this.playerVel, e.kind === 'elite' ? 0.3 : 0.25)
             .add(
               this.tmpVecB.set(
-                (Math.random() - 0.5) * 14,
-                (Math.random() - 0.5) * 12,
-                (Math.random() - 0.5) * 14,
+                (Math.random() - 0.5) * spread,
+                (Math.random() - 0.5) * (spread - 2),
+                (Math.random() - 0.5) * spread,
               ),
             );
           bolt.vel.subVectors(this.tmpVecC, e.pos).normalize().multiplyScalar(LASER_SPEED_ENEMY);
           bolt.life = 2.0;
-          bolt.damage = e.kind === 'fighter' ? 8 : 13;
+          bolt.damage = e.kind === 'elite' ? 12 : e.kind === 'fighter' ? 8 : 13;
         }
       }
 
-      // Gunboats occasionally launch homing missiles (dodgeable with ROLL/EMP)
-      if (e.kind === 'gunboat') {
+      // Gunboats & Elite Aces launch homing missiles (dodgeable with ROLL/EMP)
+      if (e.kind === 'gunboat' || e.kind === 'elite') {
         e.missileCooldown -= dt;
-        if (e.missileCooldown <= 0 && dist < 260) {
-          e.missileCooldown = 7.5 + Math.random() * 3.0;
+        if (e.missileCooldown <= 0 && dist < 280) {
+          e.missileCooldown = e.kind === 'elite' ? 5.2 + Math.random() * 2.4 : 7.5 + Math.random() * 3.0;
           const slot = this.missilePool.find((m) => !m.active);
           if (slot) {
             slot.active = true;
@@ -1563,15 +1676,19 @@ export class Simulation {
     this.enemies.splice(index, 1);
 
     this.kills += 1;
-    this.score += enemy.kind === 'gunboat' ? 350 : 120;
+    this.score += enemy.kind === 'gunboat' ? 350 : enemy.kind === 'elite' ? 260 : 120;
     this.killMarkerTimer = 0.35;
-    this.hitstopTimer = enemy.kind === 'gunboat' ? 0.055 : 0.035;
-    this.triggerShake(enemy.kind === 'gunboat' ? 0.35 : 0.2, enemy.kind === 'gunboat' ? 0.9 : 0.45);
-    this.spawnExplosion(enemy.pos, enemy.kind === 'gunboat' ? 2.4 : 1.35, enemy.kind === 'gunboat' ? 34 : 20);
-    this.spawnShockwave(enemy.pos, enemy.kind === 'gunboat' ? 24 : 12, this.colorRingOrange, 0.38);
+    this.hitstopTimer = enemy.kind === 'fighter' ? 0.035 : 0.055;
+    this.triggerShake(enemy.kind === 'fighter' ? 0.2 : 0.35, enemy.kind === 'fighter' ? 0.45 : 0.85);
+    this.spawnExplosion(
+      enemy.pos,
+      enemy.kind === 'gunboat' ? 2.4 : enemy.kind === 'elite' ? 1.9 : 1.35,
+      enemy.kind === 'fighter' ? 20 : 32,
+    );
+    this.spawnShockwave(enemy.pos, enemy.kind === 'fighter' ? 12 : 22, this.colorRingOrange, 0.38);
     this.space.fxLightA.position.copy(enemy.pos);
     this.space.fxLightA.intensity = 24;
-    this.audio.playExplosion(enemy.kind === 'gunboat');
+    this.audio.playExplosion(enemy.kind !== 'fighter');
 
     if (this.lockTargetId === enemy.id) {
       this.lockTargetId = null;
@@ -1953,7 +2070,7 @@ export class Simulation {
         y: Math.max(-1, Math.min(1, -rel.z / RADAR_RANGE)),
         z: Math.max(-1, Math.min(1, rel.y / RADAR_RANGE)),
         kind:
-          kind === 'fighter' || kind === 'gunboat' ? kind : 'boss_part',
+          kind === 'fighter' || kind === 'gunboat' || kind === 'elite' ? kind : 'boss_part',
         isLocked: id === this.lockTargetId,
       });
 

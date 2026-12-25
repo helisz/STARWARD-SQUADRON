@@ -63,6 +63,7 @@ const sim = new Simulation(
   settings,
   highScore,
   (result) => {
+    lastRunVictory = result.victory;
     if (result.isNewBest) {
       highScore = result.highScore;
       saveHighScore(highScore);
@@ -111,9 +112,12 @@ function beginLaunchCountdown(): void {
   lastCountdownStep = 4;
 }
 
+let lastRunVictory = false;
+
 function startGame(): void {
   audio.unlock();
   audio.playUiClick();
+  lastRunVictory = false;
   sim.resetRun();
   beginLaunchCountdown();
   screen = 'IN_GAME_HUD';
@@ -138,7 +142,12 @@ function resumeGame(): void {
 function restartGame(): void {
   audio.unlock();
   audio.playUiClick();
-  sim.resetRun();
+  if (lastRunVictory) {
+    lastRunVictory = false;
+    sim.resetRun();
+  } else {
+    sim.retryCurrentStage();
+  }
   beginLaunchCountdown();
   screen = 'IN_GAME_HUD';
   ui.setScreen(screen);

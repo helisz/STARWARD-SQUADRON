@@ -193,39 +193,54 @@ export function createTexturePack(): TexturePack {
     ctx.fillRect(18, 26, 4, 2);
   });
 
-  // Vivid gas-giant planet texture so it reads clearly from across the sector
-  const planetBands = makePixelTexture(128, 64, (ctx, w, h) => {
-    const bands = [
-      '#3a6ea5',
-      '#5891c7',
-      '#7cb4e0',
-      '#4f7fb3',
-      '#c79c78',
-      '#e3c3a0',
-      '#9b7365',
-      '#5c8bbd',
-      '#7ec2e6',
-      '#476f9c',
-      '#36557d',
-      '#5882ab',
-    ];
-    for (let y = 0; y < h; y += 1) {
-      const idx = Math.floor((y / h) * bands.length);
-      ctx.fillStyle = bands[idx];
-      ctx.fillRect(0, y, w, 1);
+  // High-detail 512x256 realistic muted gas-giant texture (Saturn/ice-giant inspired, natural tones)
+  const planetBands = makePixelTexture(512, 256, (ctx, w, h) => {
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0.0, '#49525e');
+    grad.addColorStop(0.12, '#6c737d');
+    grad.addColorStop(0.24, '#9b968a');
+    grad.addColorStop(0.36, '#b8ae9c');
+    grad.addColorStop(0.46, '#8f8679');
+    grad.addColorStop(0.56, '#c4b8a3');
+    grad.addColorStop(0.68, '#a39785');
+    grad.addColorStop(0.8, '#73767d');
+    grad.addColorStop(0.92, '#535a66');
+    grad.addColorStop(1.0, '#3e4552');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Fine horizontal atmospheric shear bands & subtle cloud wisps
+    let pSeed = 4419;
+    const pr = () => {
+      pSeed = (pSeed * 1664525 + 1013904223) >>> 0;
+      return pSeed / 4294967296;
+    };
+    for (let y = 0; y < h; y += 2) {
+      const alpha = 0.04 + pr() * 0.09;
+      ctx.fillStyle = pr() > 0.5 ? `rgba(235, 228, 214, ${alpha})` : `rgba(42, 46, 56, ${alpha})`;
+      ctx.fillRect(0, y, w, 1 + Math.floor(pr() * 2));
     }
-    // Subtle pixel storm bands & speckles
-    for (let i = 0; i < 240; i += 1) {
-      const sx = (i * 23) % w;
-      const sy = (i * 11) % h;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(20,38,68,0.18)';
-      ctx.fillRect(sx, sy, 6 + (i % 8), 1);
+    for (let i = 0; i < 650; i += 1) {
+      const sx = Math.floor(pr() * w);
+      const sy = Math.floor(pr() * h);
+      const sw = 12 + Math.floor(pr() * 34);
+      ctx.fillStyle = pr() > 0.48 ? 'rgba(238, 232, 218, 0.11)' : 'rgba(48, 52, 62, 0.12)';
+      ctx.fillRect(sx, sy, sw, 1 + (i % 2));
     }
-    // Great eye storm oval
-    ctx.fillStyle = '#f0a875';
-    ctx.fillRect(44, 28, 22, 8);
-    ctx.fillStyle = '#ffd9b0';
-    ctx.fillRect(48, 30, 14, 4);
+
+    // Subtle realistic anticyclone storm oval (muted warm sandstone)
+    const stGrad = ctx.createRadialGradient(192, 138, 4, 192, 138, 32);
+    stGrad.addColorStop(0, 'rgba(214, 192, 165, 0.65)');
+    stGrad.addColorStop(0.55, 'rgba(168, 138, 114, 0.42)');
+    stGrad.addColorStop(1, 'rgba(168, 138, 114, 0)');
+    ctx.fillStyle = stGrad;
+    ctx.save();
+    ctx.translate(192, 138);
+    ctx.scale(1.6, 0.72);
+    ctx.beginPath();
+    ctx.arc(0, 0, 32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   });
 
   // Deterministic pseudo-random helper for crisp repeatable cosmic skybox

@@ -92,11 +92,11 @@ export interface RadarBlip {
   x: number; // normalized -1..1 relative right
   y: number; // normalized -1..1 relative forward
   z: number; // normalized -1..1 relative up
-  kind: 'fighter' | 'gunboat' | 'capital' | 'missile' | 'boss_part';
+  kind: 'fighter' | 'gunboat' | 'elite' | 'capital' | 'missile' | 'boss_part';
   isLocked: boolean;
 }
 
-export type TargetKind = 'fighter' | 'gunboat' | 'shield_dome' | 'turret' | 'reactor';
+export type TargetKind = 'fighter' | 'gunboat' | 'elite' | 'shield_dome' | 'turret' | 'reactor';
 
 export interface ScreenMarker {
   x: number; // 0..1 screen normalized

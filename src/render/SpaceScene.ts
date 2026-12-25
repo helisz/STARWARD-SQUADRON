@@ -60,9 +60,9 @@ export class SpaceScene {
 
     this.textures = createTexturePack();
 
-    // Skybox dome (nebula + dark voids, unaffected by fog)
+    // Skybox dome (scaled to 5200 so distant celestial bodies stay cleanly inside)
     const sky = new THREE.Mesh(
-      new THREE.SphereGeometry(1400, 28, 18),
+      new THREE.SphereGeometry(5200, 32, 20),
       new THREE.MeshBasicMaterial({
         map: this.textures.nebulaSky,
         side: THREE.BackSide,
@@ -75,29 +75,30 @@ export class SpaceScene {
     // Natural 3D clustered starfield (non-uniform galactic band + clusters + empty dark voids)
     this.buildClusteredStarfield();
 
-    // Vivid ringed gas-giant planet landmark (unaffected by fog so it never turns dark)
+    // Unreachable distant ringed gas-giant (3.5x farther & 3.5x larger -> identical apparent size, 48x36 detail)
     const planet = new THREE.Mesh(
-      new THREE.SphereGeometry(155, 24, 18),
-      new THREE.MeshToonMaterial({
+      new THREE.SphereGeometry(542, 48, 36),
+      new THREE.MeshStandardMaterial({
         map: this.textures.planetBands,
-        gradientMap: this.textures.toonGradient,
-        emissive: new THREE.Color(0x28456e),
+        roughness: 0.92,
+        metalness: 0.0,
+        emissive: new THREE.Color(0x3a3733),
         emissiveMap: this.textures.planetBands,
-        emissiveIntensity: 0.65,
+        emissiveIntensity: 0.42,
         fog: false,
       }),
     );
-    planet.position.set(-460, 145, -720);
+    planet.position.set(-1610, 508, -2520);
     planet.rotation.set(0.22, -0.45, 0.14);
     this.scene.add(planet);
 
-    // Soft atmospheric rim glow around planet
+    // Subtle realistic atmospheric limb haze
     const atmo = new THREE.Mesh(
-      new THREE.SphereGeometry(166, 20, 16),
+      new THREE.SphereGeometry(562, 36, 24),
       new THREE.MeshBasicMaterial({
-        color: 0x6ecbff,
+        color: 0xaabbd1,
         transparent: true,
-        opacity: 0.16,
+        opacity: 0.11,
         side: THREE.BackSide,
         depthWrite: false,
         fog: false,
@@ -106,13 +107,14 @@ export class SpaceScene {
     atmo.position.copy(planet.position);
     this.scene.add(atmo);
 
+    // Muted dusty ice-champagne planetary rings (64 segments for crisp silhouette)
     const ringInner = new THREE.Mesh(
-      new THREE.RingGeometry(195, 232, 36),
+      new THREE.RingGeometry(682, 812, 64),
       new THREE.MeshBasicMaterial({
-        color: 0xd9c2a3,
+        color: 0xbdb5a6,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.48,
         fog: false,
       }),
     );
@@ -121,12 +123,12 @@ export class SpaceScene {
     this.scene.add(ringInner);
 
     const ringOuter = new THREE.Mesh(
-      new THREE.RingGeometry(240, 280, 36),
+      new THREE.RingGeometry(840, 980, 64),
       new THREE.MeshBasicMaterial({
-        color: 0x99c4e6,
+        color: 0x8f97a3,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.34,
         fog: false,
       }),
     );
@@ -134,30 +136,31 @@ export class SpaceScene {
     ringOuter.rotation.set(1.25, 0.22, 0.35);
     this.scene.add(ringOuter);
 
-    // Companion icy moon near the gas giant
+    // Companion dusty moon near the gas giant
     const moon = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(34, 2),
-      new THREE.MeshToonMaterial({
-        color: 0xc2d4eb,
-        emissive: 0x26354d,
-        emissiveIntensity: 0.5,
-        gradientMap: this.textures.toonGradient,
+      new THREE.SphereGeometry(118, 24, 18),
+      new THREE.MeshStandardMaterial({
+        color: 0xaeb4bd,
+        roughness: 0.95,
+        metalness: 0.0,
+        emissive: 0x22262e,
+        emissiveIntensity: 0.35,
         fog: false,
       }),
     );
-    moon.position.set(-230, 215, -620);
+    moon.position.set(-805, 752, -2170);
     this.scene.add(moon);
 
-    // Distant golden star (key light visual source)
+    // Distant golden star (key light visual source, scaled to match sky dome)
     const sunCore = new THREE.Mesh(
-      new THREE.SphereGeometry(52, 16, 12),
+      new THREE.SphereGeometry(182, 20, 14),
       new THREE.MeshBasicMaterial({ color: 0xfff6d6, fog: false }),
     );
-    sunCore.position.set(620, 340, -780);
+    sunCore.position.set(2170, 1190, -2730);
     this.scene.add(sunCore);
 
     const sunHalo = new THREE.Mesh(
-      new THREE.SphereGeometry(86, 16, 12),
+      new THREE.SphereGeometry(300, 20, 14),
       new THREE.MeshBasicMaterial({
         color: 0xffc86b,
         transparent: true,
@@ -180,19 +183,19 @@ export class SpaceScene {
       fog: false,
     });
 
-    const galaxyA = new THREE.Mesh(new THREE.PlaneGeometry(660, 660), galaxyMat);
-    galaxyA.position.set(260, 220, -1060);
+    const galaxyA = new THREE.Mesh(new THREE.PlaneGeometry(2310, 2310), galaxyMat);
+    galaxyA.position.set(910, 770, -3710);
     galaxyA.lookAt(0, 0, 0);
     galaxyA.rotateZ(0.32);
     this.scene.add(galaxyA);
 
-    const galaxyB = new THREE.Mesh(new THREE.PlaneGeometry(520, 520), galaxyMat);
-    galaxyB.position.set(-740, -120, 600);
+    const galaxyB = new THREE.Mesh(new THREE.PlaneGeometry(1820, 1820), galaxyMat);
+    galaxyB.position.set(-2590, -420, 2100);
     galaxyB.lookAt(0, 0, 0);
     galaxyB.rotateZ(-0.55);
     this.scene.add(galaxyB);
 
-    // Global directional sunlight anchored to the visible golden star (620, 340, -780)
+    // Global directional sunlight anchored to the visible golden star
     // Strong directional contrast so 1P cockpit interior and 3P hull clearly shift light/shadow by angle
     this.hemiLight = new THREE.HemisphereLight(0x9bb8eb, 0x261d40, 0.78);
     this.scene.add(this.hemiLight);
@@ -203,7 +206,7 @@ export class SpaceScene {
 
     // Subtle cool-blue cosmic bounce light from the ringed planet / nebula side
     this.rimLight = new THREE.DirectionalLight(0x5ebfff, 0.68);
-    this.rimLight.position.set(-460, 145, -720);
+    this.rimLight.position.copy(planet.position);
     this.scene.add(this.rimLight);
 
     this.fxLightA = new THREE.PointLight(0xffaa55, 0, 65, 1.5);
@@ -343,7 +346,7 @@ export class SpaceScene {
     this.dustMesh.instanceMatrix.needsUpdate = true;
   }
 
-  public ensureEnemyMesh(id: number, kind: 'fighter' | 'gunboat'): EnemyMeshRig {
+  public ensureEnemyMesh(id: number, kind: 'fighter' | 'gunboat' | 'elite'): EnemyMeshRig {
     let rig = this.enemyRigs.get(id);
     if (!rig) {
       rig = createEnemyMesh(kind, this.textures);
@@ -467,7 +470,7 @@ export class SpaceScene {
         }
         if (inVoid && rand() > 0.08) continue;
 
-        const radius = 1220 + rand() * 140;
+        const radius = 4400 + rand() * 450;
         positions[placed * 3] = tmp.x * radius;
         positions[placed * 3 + 1] = tmp.y * radius;
         positions[placed * 3 + 2] = tmp.z * radius;

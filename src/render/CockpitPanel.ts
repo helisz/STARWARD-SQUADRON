@@ -344,10 +344,17 @@ export class CockpitPanel {
           ? '#ff384d'
           : b.kind === 'boss_part'
             ? '#ff44aa'
-            : b.kind === 'gunboat'
-              ? '#ffaa38'
-              : '#ff9f43';
-        const s = b.isLocked ? 18 : b.kind === 'gunboat' || b.kind === 'boss_part' ? 16 : 13;
+            : b.kind === 'elite'
+              ? '#ff2e63'
+              : b.kind === 'gunboat'
+                ? '#ffaa38'
+                : '#ff9f43';
+        const s =
+          b.isLocked
+            ? 18
+            : b.kind === 'gunboat' || b.kind === 'boss_part' || b.kind === 'elite'
+              ? 16
+              : 13;
         ctx.fillStyle = col;
         ctx.fillRect(Math.round(bx - s * 0.5), Math.round(by - s * 0.5), s, s);
         ctx.fillStyle = '#ffffff';

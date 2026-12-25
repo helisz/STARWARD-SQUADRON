@@ -403,75 +403,27 @@ export class HudRenderer {
     const w = this.width;
     const h = this.height;
 
-    // Top-left wireframe ship damage paper-doll + maneuver state
-    this.drawShipPaperDoll(34, 48, snap);
+    // Top-left 3P radar (moved from top-right & enlarged by 25%; paper-doll removed)
+    const radarR = Math.min(48, Math.max(35, Math.floor(Math.min(w, h) * 0.106)));
+    const radarX = radarR + 14;
+    const radarY = radarR + 14;
+    this.drawRadar(radarX, radarY, radarR, snap);
 
     if (snap.driftActive || snap.boostActive || snap.rollActive) {
       ctx.font = '9px "Silkscreen", monospace';
-      ctx.textAlign = 'left';
+      ctx.textAlign = 'center';
       ctx.fillStyle = snap.driftActive ? '#ffe066' : snap.boostActive ? '#52e8ff' : '#52ff9b';
       ctx.fillText(
         snap.driftActive ? 'DRIFT' : snap.boostActive ? 'BOOST' : 'ROLL',
-        12,
-        82,
+        radarX,
+        radarY + radarR + 14,
       );
     }
 
     const cx = Math.round(w * 0.5);
     this.drawGaugeBar(cx - 106, 12, 98, 8, snap.shield / snap.maxShield, '#48e5ff', 'SHD');
     this.drawGaugeBar(cx + 8, 12, 98, 8, snap.hull / snap.maxHull, '#ff9f43', 'HUL');
-
-    const radarR = Math.min(38, Math.max(28, Math.floor(Math.min(w, h) * 0.085)));
-    const radarX = w - radarR - 14;
-    const radarY = radarR + 72;
-    this.drawRadar(radarX, radarY, radarR, snap);
-
     this.drawEnergyStrip(cx - 84, 28, snap);
-  }
-
-  private drawShipPaperDoll(cx: number, cy: number, snap: HudSnapshot): void {
-    const ctx = this.ctx;
-    const shdRatio = snap.shield / snap.maxShield;
-    const hullRatio = snap.hull / snap.maxHull;
-
-    ctx.save();
-    // Shield aura ring
-    if (shdRatio > 0) {
-      ctx.strokeStyle =
-        snap.shieldHitTimer > 0
-          ? '#ffffff'
-          : shdRatio > 0.5
-            ? 'rgba(72, 229, 255, 0.85)'
-            : 'rgba(255, 190, 59, 0.85)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, 22, 18, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Wireframe starfighter silhouette
-    ctx.strokeStyle =
-      hullRatio > 0.6 ? '#52ff9b' : hullRatio > 0.3 ? '#ffbe3b' : '#ff4d5e';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    // Nose & body
-    ctx.moveTo(cx, cy - 13);
-    ctx.lineTo(cx + 3, cy - 2);
-    ctx.lineTo(cx + 3, cy + 9);
-    ctx.lineTo(cx - 3, cy + 9);
-    ctx.lineTo(cx - 3, cy - 2);
-    ctx.closePath();
-    // Swept wings
-    ctx.moveTo(cx - 3, cy + 1);
-    ctx.lineTo(cx - 15, cy + 8);
-    ctx.lineTo(cx - 15, cy + 3);
-    ctx.lineTo(cx - 3, cy - 2);
-    ctx.moveTo(cx + 3, cy + 1);
-    ctx.lineTo(cx + 15, cy + 8);
-    ctx.lineTo(cx + 15, cy + 3);
-    ctx.lineTo(cx + 3, cy - 2);
-    ctx.stroke();
-    ctx.restore();
   }
 
   private drawRadar(cx: number, cy: number, r: number, snap: HudSnapshot): void {
@@ -512,6 +464,9 @@ export class HudRenderer {
         ctx.fillRect(Math.round(bx - 4), Math.round(by - 2), 8, 4);
       } else if (b.kind === 'boss_part') {
         ctx.fillStyle = b.isLocked ? '#ffdd57' : '#ff44aa';
+        ctx.fillRect(Math.round(bx - 3), Math.round(by - 3), 6, 6);
+      } else if (b.kind === 'elite') {
+        ctx.fillStyle = b.isLocked ? '#ffdd57' : '#ff2e63';
         ctx.fillRect(Math.round(bx - 3), Math.round(by - 3), 6, 6);
       } else {
         ctx.fillStyle = b.isLocked ? '#ffdd57' : b.kind === 'gunboat' ? '#ff9f43' : '#ff4d5e';
