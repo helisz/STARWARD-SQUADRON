@@ -156,6 +156,8 @@ export interface HudSnapshot {
   markers: ScreenMarker[];
   bannerText: string;
   bannerTimer: number;
+  countdownText: string;
+  fadeAlpha: number; // 0 transparent, 1 full black
 }
 
 export interface ResultData {

@@ -308,29 +308,43 @@ export function createTexturePack(): TexturePack {
     );
   });
 
-  // High-detail 2048x1024 deep-space skybox inspired by reference visual direction
+  // High-contrast 2048x1024 deep-space skybox: true dark voids + localized galactic nebula band
+  // (Crisp organic stars are rendered separately via 3D clustered THREE.Points to avoid spherical UV uniformity)
   const nebulaSky = makePixelTexture(2048, 1024, (ctx, w, h) => {
-    // Deep slate-navy space base (clean contrast for bright ships, lasers & explosions)
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0.0, '#060a16');
-    grad.addColorStop(0.28, '#091226');
-    grad.addColorStop(0.52, '#0e1933');
-    grad.addColorStop(0.75, '#0a1226');
-    grad.addColorStop(1.0, '#050812');
-    ctx.fillStyle = grad;
+    // Deep cosmic black-navy base so empty space feels truly dark
+    ctx.fillStyle = '#02040a';
     ctx.fillRect(0, 0, w, h);
 
-    // Sweeping diagonal galactic nebula river (steel blue + dusty violet + warm amber accents)
+    // Subtle localized deep-space tint pools (non-uniform across sky)
+    const pools = [
+      { cx: 420, cy: 460, rx: 520, ry: 220, rot: -0.32, col: 'rgba(14, 30, 62, 0.55)' },
+      { cx: 1220, cy: 540, rx: 560, ry: 240, rot: 0.24, col: 'rgba(22, 18, 52, 0.52)' },
+      { cx: 1740, cy: 410, rx: 420, ry: 180, rot: -0.2, col: 'rgba(10, 26, 54, 0.48)' },
+    ];
+    for (const p of pools) {
+      ctx.save();
+      ctx.translate(p.cx, p.cy);
+      ctx.rotate(p.rot);
+      ctx.scale(1, p.ry / p.rx);
+      const rg = ctx.createRadialGradient(0, 0, p.rx * 0.05, 0, 0, p.rx);
+      rg.addColorStop(0, p.col);
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Localized sweeping nebula ribbons (leaving large dark voids elsewhere)
     const nebulae = [
-      { cx: 340, cy: 460, rx: 420, ry: 170, rot: -0.26, c0: 'rgba(42, 104, 172, 0.38)', c1: 'rgba(20, 48, 92, 0.14)' },
-      { cx: 680, cy: 390, rx: 360, ry: 145, rot: -0.22, c0: 'rgba(66, 138, 204, 0.34)', c1: 'rgba(38, 62, 128, 0.12)' },
-      { cx: 1020, cy: 520, rx: 460, ry: 175, rot: 0.18, c0: 'rgba(92, 64, 142, 0.32)', c1: 'rgba(34, 48, 96, 0.12)' },
-      { cx: 1380, cy: 440, rx: 380, ry: 150, rot: -0.32, c0: 'rgba(46, 118, 182, 0.36)', c1: 'rgba(18, 42, 84, 0.12)' },
-      { cx: 1720, cy: 560, rx: 400, ry: 155, rot: 0.24, c0: 'rgba(116, 72, 124, 0.28)', c1: 'rgba(26, 38, 78, 0.10)' },
-      // Warm dusty gold/amber nebula cores matching reference's subtle warm space dust
-      { cx: 520, cy: 430, rx: 190, ry: 80, rot: -0.25, c0: 'rgba(196, 124, 68, 0.22)', c1: 'rgba(120, 68, 44, 0.05)' },
-      { cx: 1240, cy: 495, rx: 220, ry: 88, rot: -0.15, c0: 'rgba(210, 136, 76, 0.20)', c1: 'rgba(128, 66, 52, 0.04)' },
-      { cx: 1620, cy: 520, rx: 170, ry: 70, rot: 0.2, c0: 'rgba(92, 192, 232, 0.22)', c1: 'rgba(36, 98, 148, 0.04)' },
+      { cx: 360, cy: 470, rx: 360, ry: 130, rot: -0.34, c0: 'rgba(42, 114, 186, 0.42)', c1: 'rgba(16, 44, 88, 0.14)' },
+      { cx: 640, cy: 380, rx: 280, ry: 105, rot: -0.28, c0: 'rgba(72, 152, 218, 0.36)', c1: 'rgba(32, 58, 120, 0.10)' },
+      { cx: 1120, cy: 530, rx: 390, ry: 145, rot: 0.22, c0: 'rgba(102, 64, 156, 0.36)', c1: 'rgba(28, 38, 86, 0.12)' },
+      { cx: 1460, cy: 465, rx: 300, ry: 115, rot: -0.35, c0: 'rgba(46, 126, 192, 0.36)', c1: 'rgba(14, 36, 74, 0.10)' },
+      // Warm amber cosmic dust pockets
+      { cx: 510, cy: 425, rx: 165, ry: 66, rot: -0.3, c0: 'rgba(208, 128, 66, 0.28)', c1: 'rgba(110, 56, 36, 0.05)' },
+      { cx: 1250, cy: 505, rx: 190, ry: 72, rot: 0.16, c0: 'rgba(218, 142, 74, 0.25)', c1: 'rgba(116, 58, 44, 0.04)' },
     ];
 
     for (const n of nebulae) {
@@ -347,10 +361,10 @@ export function createTexturePack(): TexturePack {
       ctx.arc(0, 0, n.rx, 0, Math.PI * 2);
       ctx.fill();
 
-      // Pixel-dithered nebula wisps inside each cloud
-      for (let i = 0; i < 140; i += 1) {
+      // Pixel-dithered nebula wisps
+      for (let i = 0; i < 120; i += 1) {
         const a = rand() * Math.PI * 2;
-        const r = Math.pow(rand(), 0.7) * n.rx * 0.85;
+        const r = Math.pow(rand(), 0.75) * n.rx * 0.85;
         const px = Math.round(Math.cos(a) * r);
         const py = Math.round(Math.sin(a) * r);
         ctx.fillStyle = n.c0;
@@ -359,7 +373,30 @@ export function createTexturePack(): TexturePack {
       ctx.restore();
     }
 
-    // Embedded distant spiral & elliptical galaxies across the sky dome
+    // Dark cosmic dust rifts cutting across nebula bands for realistic dramatic contrast
+    const rifts = [
+      { cx: 470, cy: 455, rx: 180, ry: 34, rot: -0.32 },
+      { cx: 1180, cy: 515, rx: 220, ry: 38, rot: 0.2 },
+      { cx: 860, cy: 310, rx: 260, ry: 140, rot: 0.1 },
+      { cx: 180, cy: 760, rx: 290, ry: 160, rot: -0.15 },
+    ];
+    for (const rf of rifts) {
+      ctx.save();
+      ctx.translate(rf.cx, rf.cy);
+      ctx.rotate(rf.rot);
+      ctx.scale(1, rf.ry / rf.rx);
+      const rg = ctx.createRadialGradient(0, 0, rf.rx * 0.08, 0, 0, rf.rx);
+      rg.addColorStop(0, 'rgba(2, 4, 9, 0.88)');
+      rg.addColorStop(0.65, 'rgba(2, 4, 9, 0.45)');
+      rg.addColorStop(1, 'rgba(2, 4, 9, 0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(0, 0, rf.rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Embedded distant spiral galaxies
     drawSpiralGalaxy(
       ctx,
       460,
@@ -367,7 +404,7 @@ export function createTexturePack(): TexturePack {
       96,
       0.42,
       -0.4,
-      'rgba(255, 234, 184, 0.82)',
+      'rgba(255, 234, 184, 0.84)',
       'rgba(104, 178, 245, 0.42)',
       'rgba(74, 58, 128, 0.16)',
     );
@@ -378,7 +415,7 @@ export function createTexturePack(): TexturePack {
       112,
       0.36,
       0.28,
-      'rgba(255, 224, 168, 0.80)',
+      'rgba(255, 224, 168, 0.82)',
       'rgba(136, 186, 255, 0.38)',
       'rgba(128, 74, 146, 0.18)',
     );
@@ -393,50 +430,6 @@ export function createTexturePack(): TexturePack {
       'rgba(88, 172, 238, 0.36)',
       'rgba(48, 72, 132, 0.14)',
     );
-    drawSpiralGalaxy(
-      ctx,
-      820,
-      620,
-      62,
-      0.44,
-      0.55,
-      'rgba(255, 218, 174, 0.72)',
-      'rgba(182, 126, 212, 0.32)',
-      'rgba(66, 48, 108, 0.12)',
-    );
-
-    // Dense crisp fixed starfield (~2600 pinpoint stars)
-    for (let i = 0; i < 2600; i += 1) {
-      const sx = Math.floor(rand() * w);
-      // Slight concentration toward the middle galactic plane
-      const planeBias = rand() < 0.55 ? 0.5 + (rand() - 0.5) * 0.55 : rand();
-      const sy = Math.floor(Math.max(4, Math.min(h - 4, planeBias * h)));
-      const tier = rand();
-      const hue = rand();
-      ctx.fillStyle =
-        hue < 0.14
-          ? '#ffd8a8'
-          : hue < 0.3
-            ? '#a8e6ff'
-            : hue < 0.38
-              ? '#ffc2de'
-              : tier > 0.85
-                ? '#ffffff'
-                : tier > 0.45
-                  ? '#cbd8f0'
-                  : '#7a8db0';
-
-      if (tier > 0.986) {
-        // Crisp 4-point pixel sparkle star
-        ctx.fillRect(sx - 1, sy - 1, 3, 3);
-        ctx.fillRect(sx - 4, sy, 9, 1);
-        ctx.fillRect(sx, sy - 4, 1, 9);
-      } else if (tier > 0.92) {
-        ctx.fillRect(sx, sy, 2, 2);
-      } else {
-        ctx.fillRect(sx, sy, 1, 1);
-      }
-    }
   });
 
   return {

@@ -156,6 +156,24 @@ export class AudioEngine {
     });
   }
 
+  public playCountdownBeep(isGo: boolean): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(isGo ? 880 : 440, now);
+    if (isGo) {
+      osc.frequency.setValueAtTime(1174.66, now + 0.06);
+    }
+    gain.gain.setValueAtTime(isGo ? 0.11 : 0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (isGo ? 0.28 : 0.14));
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + (isGo ? 0.3 : 0.16));
+  }
+
   public playHit(): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
     const now = this.ctx.currentTime;

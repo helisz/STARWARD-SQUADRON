@@ -361,7 +361,11 @@ export class UIManager {
   public updateHud(snap: HudSnapshot): void {
     if (this.screen !== 'IN_GAME_HUD') return;
     this.touchControls.updateFromSnapshot(snap);
-    this.hudStats.textContent = `W${snap.wave}/${snap.maxWaves} · TGT ${snap.enemiesRemaining} · K ${snap.kills}`;
+    const inCockpit = snap.viewBlend < 0.5;
+    this.hudStats.classList.toggle('hidden', inCockpit);
+    if (!inCockpit) {
+      this.hudStats.textContent = `W${snap.wave}/${snap.maxWaves} · TGT ${snap.enemiesRemaining} · K ${snap.kills}`;
+    }
   }
 
   public tickToast(dt: number): void {

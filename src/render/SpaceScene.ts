@@ -60,7 +60,7 @@ export class SpaceScene {
 
     this.textures = createTexturePack();
 
-    // Skybox dome (nebula + crisp fixed stars, unaffected by fog)
+    // Skybox dome (nebula + dark voids, unaffected by fog)
     const sky = new THREE.Mesh(
       new THREE.SphereGeometry(1400, 28, 18),
       new THREE.MeshBasicMaterial({
@@ -71,6 +71,9 @@ export class SpaceScene {
       }),
     );
     this.scene.add(sky);
+
+    // Natural 3D clustered starfield (non-uniform galactic band + clusters + empty dark voids)
+    this.buildClusteredStarfield();
 
     // Vivid ringed gas-giant planet landmark (unaffected by fog so it never turns dark)
     const planet = new THREE.Mesh(
@@ -387,5 +390,119 @@ export class SpaceScene {
       });
     }
     this.asteroidMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  private buildClusteredStarfield(): void {
+    // Seeded RNG for repeatable organic sky
+    let seed = 88421;
+    const rand = (): number => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const randomUnitVec = (): THREE.Vector3 => {
+      const z = rand() * 2 - 1;
+      const theta = rand() * Math.PI * 2;
+      const r = Math.sqrt(Math.max(0, 1 - z * z));
+      return new THREE.Vector3(r * Math.cos(theta), z, r * Math.sin(theta));
+    };
+
+    // Define 5 dark void centers where stars are mostly excluded for realistic contrast
+    const voids = [
+      { dir: new THREE.Vector3(0.55, 0.65, -0.52).normalize(), cosAng: 0.86 },
+      { dir: new THREE.Vector3(-0.72, -0.45, -0.52).normalize(), cosAng: 0.88 },
+      { dir: new THREE.Vector3(0.35, -0.75, 0.56).normalize(), cosAng: 0.85 },
+      { dir: new THREE.Vector3(-0.25, 0.82, 0.51).normalize(), cosAng: 0.88 },
+      { dir: new THREE.Vector3(0.84, -0.15, -0.52).normalize(), cosAng: 0.9 },
+    ];
+
+    // Define 14 irregular star clusters across the sky
+    const clusters = Array.from({ length: 14 }, () => ({
+      dir: randomUnitVec(),
+      spread: 0.08 + rand() * 0.16,
+      tint: rand(),
+    }));
+
+    // Tilted galactic plane normal
+    const bandNormal = new THREE.Vector3(0.28, 0.88, -0.38).normalize();
+
+    const createLayer = (count: number, size: number, brightBoost: number) => {
+      const positions = new Float32Array(count * 3);
+      const colors = new Float32Array(count * 3);
+      const tmp = new THREE.Vector3();
+      const col = new THREE.Color();
+
+      let placed = 0;
+      let attempts = 0;
+      while (placed < count && attempts < count * 8) {
+        attempts += 1;
+        const mode = rand();
+        if (mode < 0.42) {
+          // Galactic band star (clustered loosely near tilted plane)
+          const v = randomUnitVec();
+          const proj = v.dot(bandNormal);
+          // Pull toward plane with organic gaussian-like spread
+          const pull = (rand() + rand() - 1) * 0.22;
+          v.addScaledVector(bandNormal, pull - proj * 0.78).normalize();
+          tmp.copy(v);
+        } else if (mode < 0.78) {
+          // Tight organic star cluster
+          const cl = clusters[Math.floor(rand() * clusters.length)];
+          const offset = randomUnitVec().multiplyScalar(Math.pow(rand(), 1.6) * cl.spread);
+          tmp.copy(cl.dir).add(offset).normalize();
+        } else {
+          // Sparse background field star
+          tmp.copy(randomUnitVec());
+        }
+
+        // Reject stars inside dark void pockets (leave ~10% very dim)
+        let inVoid = false;
+        for (const vd of voids) {
+          if (tmp.dot(vd.dir) > vd.cosAng) {
+            inVoid = true;
+            break;
+          }
+        }
+        if (inVoid && rand() > 0.08) continue;
+
+        const radius = 1220 + rand() * 140;
+        positions[placed * 3] = tmp.x * radius;
+        positions[placed * 3 + 1] = tmp.y * radius;
+        positions[placed * 3 + 2] = tmp.z * radius;
+
+        const hue = rand();
+        const mag = (0.32 + Math.pow(rand(), 1.8) * 0.68) * brightBoost;
+        if (hue < 0.22) col.setRGB(0.68 * mag, 0.86 * mag, 1.0 * mag);
+        else if (hue < 0.38) col.setRGB(1.0 * mag, 0.86 * mag, 0.68 * mag);
+        else if (hue < 0.45) col.setRGB(1.0 * mag, 0.72 * mag, 0.84 * mag);
+        else col.setRGB(0.92 * mag, 0.95 * mag, 1.0 * mag);
+
+        colors[placed * 3] = col.r;
+        colors[placed * 3 + 1] = col.g;
+        colors[placed * 3 + 2] = col.b;
+        placed += 1;
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions.subarray(0, placed * 3), 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors.subarray(0, placed * 3), 3));
+      const mat = new THREE.PointsMaterial({
+        size,
+        sizeAttenuation: false,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+        fog: false,
+      });
+      const pts = new THREE.Points(geo, mat);
+      pts.frustumCulled = false;
+      this.scene.add(pts);
+    };
+
+    // Three organic magnitude tiers (dim pinpoints, mid stars, rare bright beacons)
+    createLayer(1350, 1.0, 0.65);
+    createLayer(420, 1.8, 0.95);
+    createLayer(85, 2.8, 1.15);
   }
 }

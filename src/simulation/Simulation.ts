@@ -344,6 +344,8 @@ export class Simulation {
       markers: [],
       bannerText: '',
       bannerTimer: 0,
+      countdownText: '',
+      fadeAlpha: 0,
     };
 
     this.resetRun();
@@ -597,6 +599,23 @@ export class Simulation {
     this.audio.updateEngine(false, 0, false);
   }
 
+  public stepLaunchCruise(dt: number, countdownText: string, fadeAlpha: number): void {
+    const safeDt = Math.min(0.05, dt);
+    this.beaconTimer += safeDt;
+    this.updateBeacons();
+    this.syncPlayerRig(0);
+    this.updateCamera(safeDt);
+    this.space.updateDust(this.playerPos, 0.45);
+    this.syncPoolsToMeshes();
+    this.updateHudSnapshot();
+    this.hudSnapshot.countdownText = countdownText;
+    this.hudSnapshot.fadeAlpha = fadeAlpha;
+    if (this.viewBlend < 0.5) {
+      this.space.playerRig.cockpitPanel.update(this.hudSnapshot);
+    }
+    this.audio.updateEngine(true, 0.4, false);
+  }
+
   public step(dtRaw: number, input: ControlInput): void {
     if (this.finished || this.waitingForUpgrade) return;
 
@@ -820,6 +839,11 @@ export class Simulation {
     this.space.updateDust(this.playerPos, this.speed / 120);
     this.syncPoolsToMeshes();
     this.updateHudSnapshot();
+    this.hudSnapshot.countdownText = '';
+    this.hudSnapshot.fadeAlpha = 0;
+    if (this.viewBlend < 0.55) {
+      this.space.playerRig.cockpitPanel.update(this.hudSnapshot);
+    }
 
     this.audio.updateEngine(true, this.throttle, this.boostActive);
   }

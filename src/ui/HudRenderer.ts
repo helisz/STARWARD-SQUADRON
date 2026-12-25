@@ -47,8 +47,10 @@ export class HudRenderer {
     // Enemy & boss part markers + lead indicators
     this.drawMarkers(snap);
 
-    // Center reticle & weapon heat bar
-    this.drawReticle(snap);
+    // Center reticle & weapon heat bar (hidden during 3-2-1 launch countdown)
+    if (!snap.countdownText) {
+      this.drawReticle(snap);
+    }
 
     // Incoming missile warning indicator
     if (snap.incomingMissile) {
@@ -67,8 +69,8 @@ export class HudRenderer {
       this.drawBossBar(snap);
     }
 
-    // Wave / stage banner
-    if (snap.bannerTimer > 0 && snap.bannerText) {
+    // Wave / stage banner (hidden during initial 3-2-1 countdown)
+    if (!snap.countdownText && snap.bannerTimer > 0 && snap.bannerText) {
       const alpha = Math.min(1, snap.bannerTimer);
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -78,6 +80,30 @@ export class HudRenderer {
       ctx.fillText(snap.bannerText, this.width * 0.5 + 2, this.height * 0.24 + 2);
       ctx.fillStyle = '#ffd166';
       ctx.fillText(snap.bannerText, this.width * 0.5, this.height * 0.24);
+      ctx.restore();
+    }
+
+    // Smooth fade-in from pure black at launch
+    if (snap.fadeAlpha > 0.005) {
+      ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(1, snap.fadeAlpha)})`;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
+
+    // 3-2-1-GO! launch countdown overlay
+    if (snap.countdownText) {
+      const isGo = snap.countdownText === 'GO!';
+      ctx.save();
+      ctx.font = `bold ${isGo ? 38 : 54}px "Press Start 2P", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#040a16';
+      ctx.fillText(snap.countdownText, this.width * 0.5 + 4, this.height * 0.44 + 4);
+      ctx.fillStyle = isGo ? '#52ff9b' : '#ffd166';
+      ctx.fillText(snap.countdownText, this.width * 0.5, this.height * 0.44);
+
+      ctx.font = '10px "Silkscreen", monospace';
+      ctx.fillStyle = '#9be7ff';
+      ctx.fillText(isGo ? 'ENGAGE HOSTILES' : 'LAUNCH SEQUENCE', this.width * 0.5, this.height * 0.44 + 44);
       ctx.restore();
     }
   }
@@ -289,42 +315,61 @@ export class HudRenderer {
     ctx.fillRect(cx - barW / 2, barY, barW, 4);
     ctx.fillStyle = snap.overheated ? '#ff4d5e' : snap.heat > 0.72 ? '#ffaa2b' : '#52e8ff';
     ctx.fillRect(cx - barW / 2, barY, Math.round(barW * snap.heat), 4);
+
+    // Flanking fighter-style SPD (left) and THR (right) brackets beside center reticle
+    ctx.save();
+    ctx.font = '8px "Silkscreen", monospace';
+    ctx.textBaseline = 'middle';
+
+    // Subtle side brackets
+    ctx.strokeStyle = 'rgba(155, 231, 255, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx - 24, cy - 11);
+    ctx.lineTo(cx - 28, cy - 11);
+    ctx.lineTo(cx - 28, cy + 11);
+    ctx.lineTo(cx - 24, cy + 11);
+    ctx.moveTo(cx + 24, cy - 11);
+    ctx.lineTo(cx + 28, cy - 11);
+    ctx.lineTo(cx + 28, cy + 11);
+    ctx.lineTo(cx + 24, cy + 11);
+    ctx.stroke();
+
+    // Left: SPD
+    ctx.textAlign = 'right';
+    ctx.fillStyle = snap.boostActive ? '#52e8ff' : '#9be7ff';
+    ctx.fillText('SPD', cx - 33, cy - 5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`${Math.round(snap.speed)}`, cx - 33, cy + 6);
+
+    // Right: THR
+    ctx.textAlign = 'left';
+    ctx.fillStyle = snap.driftActive ? '#ffe066' : '#9be7ff';
+    ctx.fillText('THR', cx + 33, cy - 5);
+    ctx.fillStyle = snap.driftActive ? '#ffe066' : '#ffffff';
+    ctx.fillText(`${Math.round(snap.throttle * 100)}%`, cx + 33, cy + 6);
+    ctx.restore();
   }
 
   private drawCockpitHud(snap: HudSnapshot): void {
+    // 1P Cockpit relies on the diegetic 3D ship instrument console (CockpitPanel)
+    // for radar, SHD/HUL dials, WPN/SHD/ENG bars, and wave/missile status.
+    // Only show a minimal maneuver tag below the reticle when active.
     const ctx = this.ctx;
-    const w = this.width;
-    const h = this.height;
-    const cx = Math.round(w * 0.5);
-
-    ctx.fillStyle = 'rgba(12, 22, 38, 0.74)';
-    ctx.fillRect(0, 0, w, 26);
-    ctx.fillStyle = '#385170';
-    ctx.fillRect(0, 26, w, 2);
-
-    ctx.font = '9px "Silkscreen", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#9be7ff';
-    ctx.fillText(
-      `1P COCKPIT  |  SPD ${Math.round(snap.speed)}  |  THR ${Math.round(snap.throttle * 100)}%`,
-      cx,
-      16,
-    );
-
-    const radarR = Math.min(44, Math.max(32, Math.floor(h * 0.082)));
-    const radarX = cx;
-    const radarY = h - radarR - 58;
-    this.drawRadar(radarX, radarY, radarR, snap);
-
-    // Side circular shield & hull dial indicators
-    this.drawMiniDial(radarX - radarR - 128, radarY, 15, snap.shield / snap.maxShield, '#48e5ff', 'S');
-    this.drawMiniDial(radarX + radarR + 128, radarY, 15, snap.boostEnergy, '#ffe066', 'E');
-
-    this.drawGaugeBar(radarX - radarR - 108, radarY - 16, 94, 9, snap.shield / snap.maxShield, '#48e5ff', 'SHD');
-    this.drawGaugeBar(radarX - radarR - 108, radarY + 4, 94, 9, snap.hull / snap.maxHull, '#ff9f43', 'HUL');
-
-    this.drawGaugeBar(radarX + radarR + 14, radarY - 16, 94, 9, snap.boostEnergy, '#ffe066', 'ENG');
-    this.drawGaugeBar(radarX + radarR + 14, radarY + 4, 94, 9, 1 - snap.heat, snap.overheated ? '#ff4d5e' : '#52ff9b', 'WPN');
+    const cx = Math.round(this.width * 0.5);
+    const cy = Math.round(this.height * 0.5);
+    if (snap.driftActive || snap.boostActive || snap.rollActive) {
+      ctx.save();
+      ctx.font = '8px "Silkscreen", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = snap.driftActive ? '#ffe066' : snap.boostActive ? '#52e8ff' : '#52ff9b';
+      ctx.fillText(
+        snap.driftActive ? 'DRIFT' : snap.boostActive ? 'BOOST' : 'ROLL',
+        cx,
+        cy + 36,
+      );
+      ctx.restore();
+    }
   }
 
   private drawChaseHud(snap: HudSnapshot): void {
@@ -332,22 +377,18 @@ export class HudRenderer {
     const w = this.width;
     const h = this.height;
 
-    // Top-left wireframe ship damage paper-doll + telemetry
-    this.drawShipPaperDoll(34, 62, snap);
+    // Top-left wireframe ship damage paper-doll + maneuver state
+    this.drawShipPaperDoll(34, 48, snap);
 
-    ctx.font = '9px "Silkscreen", monospace';
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#9be7ff';
-    ctx.fillText(`SPD ${Math.round(snap.speed)}  THR ${Math.round(snap.throttle * 100)}%`, 12, 20);
-    if (snap.driftActive) {
-      ctx.fillStyle = '#ffe066';
-      ctx.fillText('DRIFT', 12, 34);
-    } else if (snap.boostActive) {
-      ctx.fillStyle = '#52e8ff';
-      ctx.fillText('BOOST', 12, 34);
-    } else if (snap.rollActive) {
-      ctx.fillStyle = '#52ff9b';
-      ctx.fillText('ROLL', 12, 34);
+    if (snap.driftActive || snap.boostActive || snap.rollActive) {
+      ctx.font = '9px "Silkscreen", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = snap.driftActive ? '#ffe066' : snap.boostActive ? '#52e8ff' : '#52ff9b';
+      ctx.fillText(
+        snap.driftActive ? 'DRIFT' : snap.boostActive ? 'BOOST' : 'ROLL',
+        12,
+        82,
+      );
     }
 
     const cx = Math.round(w * 0.5);
@@ -404,37 +445,6 @@ export class HudRenderer {
     ctx.lineTo(cx + 15, cy + 3);
     ctx.lineTo(cx + 3, cy - 2);
     ctx.stroke();
-    ctx.restore();
-  }
-
-  private drawMiniDial(
-    cx: number,
-    cy: number,
-    r: number,
-    ratio: number,
-    color: string,
-    label: string,
-  ): void {
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.fillStyle = 'rgba(6, 16, 30, 0.8)';
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(155, 231, 255, 0.35)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r - 1, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, ratio)));
-    ctx.stroke();
-
-    ctx.font = '8px "Silkscreen", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#eaf6ff';
-    ctx.fillText(label, cx, cy + 3);
     ctx.restore();
   }
 

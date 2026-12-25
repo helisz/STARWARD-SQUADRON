@@ -102,10 +102,19 @@ function toggleMute(): void {
   applySettings({ ...settings, muted: !settings.muted });
 }
 
+let launchTimer = 0;
+let lastCountdownStep = -1;
+
+function beginLaunchCountdown(): void {
+  launchTimer = 2.75;
+  lastCountdownStep = 4;
+}
+
 function startGame(): void {
   audio.unlock();
   audio.playUiClick();
   sim.resetRun();
+  beginLaunchCountdown();
   screen = 'IN_GAME_HUD';
   ui.setScreen(screen);
 }
@@ -129,6 +138,7 @@ function restartGame(): void {
   audio.unlock();
   audio.playUiClick();
   sim.resetRun();
+  beginLaunchCountdown();
   screen = 'IN_GAME_HUD';
   ui.setScreen(screen);
 }
@@ -136,12 +146,13 @@ function restartGame(): void {
 function returnToMenu(): void {
   audio.playUiClick();
   audio.updateEngine(false, 0, false);
+  launchTimer = 0;
   screen = 'MAIN_MENU';
   hud.clear();
   ui.setScreen(screen);
 }
 
-// Global keyboard shortcuts (pause & mute)
+// Global keyboard shortcuts (pause, mute, dev panel)
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyM') {
@@ -198,14 +209,34 @@ function loop(now: number): void {
     pipeline.setInvertFlash(false);
     pipeline.render(space.scene, sim.camera);
   } else if (screen === 'IN_GAME_HUD') {
-    const input = ui.touchControls.consumeInput();
-    sim.step(dt, input);
-    pipeline.setInvertFlash(sim.hudSnapshot.shieldBreakFlash > 0);
-    pipeline.render(space.scene, sim.camera);
-    hud.render(sim.hudSnapshot);
-    ui.updateHud(sim.hudSnapshot);
+    if (launchTimer > 0) {
+      launchTimer = Math.max(0, launchTimer - dt);
+      // 2.75..1.95 -> "3", 1.95..1.15 -> "2", 1.15..0.35 -> "1", 0.35..0 -> "GO!"
+      const stepIdx = launchTimer > 1.95 ? 3 : launchTimer > 1.15 ? 2 : launchTimer > 0.35 ? 1 : 0;
+      if (stepIdx !== lastCountdownStep) {
+        lastCountdownStep = stepIdx;
+        audio.playCountdownBeep(stepIdx === 0);
+      }
+      const label = stepIdx > 0 ? String(stepIdx) : 'GO!';
+      // Smooth fade-in from pure black across the first ~1.5s
+      const fadeAlpha = Math.max(0, Math.min(1, (launchTimer - 1.15) / 1.6));
+      // Flush input queue so held buttons don't fire stale taps after countdown
+      ui.touchControls.consumeInput();
+      sim.stepLaunchCruise(dt, label, fadeAlpha);
+      pipeline.setInvertFlash(false);
+      pipeline.render(space.scene, sim.camera);
+      hud.render(sim.hudSnapshot);
+      ui.updateHud(sim.hudSnapshot);
+    } else {
+      const input = ui.touchControls.consumeInput();
+      sim.step(dt, input);
+      pipeline.setInvertFlash(sim.hudSnapshot.shieldBreakFlash > 0);
+      pipeline.render(space.scene, sim.camera);
+      hud.render(sim.hudSnapshot);
+      ui.updateHud(sim.hudSnapshot);
+    }
   } else {
-    // PAUSE_MENU / RESULT: keep frozen last frame visible
+    // PAUSE_MENU / UPGRADE / RESULT: keep frozen last frame visible
     pipeline.setInvertFlash(false);
     pipeline.render(space.scene, sim.camera);
     if (screen === 'PAUSE_MENU') {

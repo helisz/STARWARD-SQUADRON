@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import type { TexturePack } from './ProceduralTextures';
+import { CockpitPanel } from './CockpitPanel';
 
 export interface PlayerShipRig {
   root: THREE.Group;
   hullGroup: THREE.Group;
   cockpitGroup: THREE.Group;
+  cockpitPanel: CockpitPanel;
   cockpitAnchor: THREE.Object3D;
   chaseAnchor: THREE.Object3D;
   muzzleLeft: THREE.Object3D;
@@ -286,7 +288,7 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
   chaseAnchor.position.set(0, 2.45, 9.2);
   root.add(chaseAnchor);
 
-  // First-person cockpit interior frame + 3D dashboard base
+  // First-person cockpit interior frame + diegetic 3D instrument console
   const cockpitGroup = new THREE.Group();
   cockpitGroup.name = 'cockpit_interior';
   root.add(cockpitGroup);
@@ -295,50 +297,61 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
     map: textures.cockpitMetal,
     gradientMap: textures.toonGradient,
   });
-  const trimMat = new THREE.MeshBasicMaterial({ color: 0x16283d });
-  const stripMat = new THREE.MeshBasicMaterial({ color: 0x3be8ff });
-  const amberMat = new THREE.MeshBasicMaterial({ color: 0xffa63b });
+  const cockpitPanel = new CockpitPanel();
 
-  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.36, 0.66), frameMat);
-  dash.position.set(0, 0.02, -1.35);
-  dash.rotation.x = 0.25;
+  // Sloped lower instrument housing
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.38, 0.56), frameMat);
+  dash.position.set(0, 0.06, -1.46);
+  dash.rotation.x = 0.22;
   cockpitGroup.add(dash);
 
-  const radarWell = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.14, 10), trimMat);
-  radarWell.position.set(0, 0.18, -1.24);
-  radarWell.rotation.x = Math.PI * 0.38;
-  cockpitGroup.add(radarWell);
+  // Side console bolsters flanking the screen
+  [-0.86, 0.86].forEach((x) => {
+    const bolster = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.72), frameMat);
+    bolster.position.set(x, 0.14, -1.34);
+    bolster.rotation.z = x < 0 ? -0.18 : 0.18;
+    cockpitGroup.add(bolster);
+  });
 
-  const stripL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 0.03), stripMat);
-  stripL.position.set(-0.5, 0.18, -1.16);
-  cockpitGroup.add(stripL);
-  const stripR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 0.03), amberMat);
-  stripR.position.set(0.5, 0.18, -1.16);
-  cockpitGroup.add(stripR);
+  // Live diegetic 3D instrument display plane facing the pilot camera cleanly
+  const screenMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.06, 0.48),
+    new THREE.MeshBasicMaterial({
+      map: cockpitPanel.texture,
+      fog: false,
+    }),
+  );
+  screenMesh.name = 'cockpit_instrument_screen';
+  screenMesh.position.set(0, 0.21, -1.32);
+  screenMesh.rotation.x = -0.22;
+  cockpitGroup.add(screenMesh);
 
-  const strutGeo = new THREE.BoxGeometry(0.06, 1.05, 0.06);
+  // Diagonal armored canopy struts framing the pilot viewport
+  const strutGeo = new THREE.BoxGeometry(0.065, 1.15, 0.065);
   const strutL = new THREE.Mesh(strutGeo, frameMat);
-  strutL.position.set(-0.78, 0.56, -1.18);
-  strutL.rotation.z = -0.3;
+  strutL.position.set(-0.82, 0.58, -1.16);
+  strutL.rotation.z = -0.32;
   cockpitGroup.add(strutL);
 
   const strutR = new THREE.Mesh(strutGeo, frameMat);
-  strutR.position.set(0.78, 0.56, -1.18);
-  strutR.rotation.z = 0.3;
+  strutR.position.set(0.82, 0.58, -1.16);
+  strutR.rotation.z = 0.32;
   cockpitGroup.add(strutR);
 
-  const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.07, 0.08), frameMat);
-  topBar.position.set(0, 1.04, -1.15);
+  const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.07, 0.08), frameMat);
+  topBar.position.set(0, 1.08, -1.15);
   cockpitGroup.add(topBar);
 
+  // Visible sculpted ship nose ahead of the canopy (kept cleanly below the instrument screen)
   const noseCockpit = new THREE.Mesh(noseGeo, hullMat);
-  noseCockpit.position.set(0, -0.14, -2.55);
+  noseCockpit.position.set(0, -0.26, -3.15);
   cockpitGroup.add(noseCockpit);
 
   return {
     root,
     hullGroup,
     cockpitGroup,
+    cockpitPanel,
     cockpitAnchor,
     chaseAnchor,
     muzzleLeft,

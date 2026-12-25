@@ -43,8 +43,9 @@ const POST_FRAG = /* glsl */ `
   void main() {
     vec4 col = texture2D(tDiffuse, vUv);
     vec3 c = col.rgb * uBrightness;
-    // Gentle midtone gamma lift so dark hulls & space retain rich detail
-    c = pow(max(c, vec3(0.0)), vec3(0.88));
+    // Preserve deep cosmic blacks while keeping lit hulls & nebulae punchy
+    c = max(c - vec3(0.012), vec3(0.0));
+    c = pow(c, vec3(0.94));
 
     if (uDither > 0.5) {
       float b = bayer4x4(floor(vUv * uResolution)) - 0.5;
