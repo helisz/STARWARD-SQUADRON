@@ -66,6 +66,9 @@ export interface GameSettings {
   volume: number; // 0..1
   resolution: ResolutionTier;
   dither: boolean;
+  brightness: number; // 0.8..1.8
+  dust: boolean;
+  fog: boolean;
   sensitivity: number; // 0.4..2.0
   invertY: boolean;
   autoChaseOnRoll: boolean;

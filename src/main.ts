@@ -17,8 +17,15 @@ let highScore = loadHighScore();
 let screen: GameScreen = 'BOOT';
 
 const audio = new AudioEngine(settings);
-const pipeline = new PixelPipeline(gameCanvas, settings.resolution, settings.dither);
+const pipeline = new PixelPipeline(
+  gameCanvas,
+  settings.resolution,
+  settings.dither,
+  settings.brightness,
+);
 const space = new SpaceScene();
+space.setDustVisible(settings.dust);
+space.setFogEnabled(settings.fog);
 const hud = new HudRenderer(hudCanvas);
 
 const ui = new UIManager(uiRoot, settings, {
@@ -83,7 +90,10 @@ function applySettings(next: GameSettings): void {
   audio.setMuted(settings.muted);
   audio.setVolume(settings.volume);
   pipeline.setDither(settings.dither);
+  pipeline.setBrightness(settings.brightness);
   pipeline.setTier(settings.resolution, window.innerWidth, window.innerHeight);
+  space.setDustVisible(settings.dust);
+  space.setFogEnabled(settings.fog);
   sim.updateSettings(settings);
   ui.updateSettings(settings);
 }

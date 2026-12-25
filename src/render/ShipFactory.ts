@@ -29,6 +29,26 @@ export interface CapitalShipRig {
   navBeacons: THREE.Mesh[];
 }
 
+function makeSweptWingGeometry(span: number, rootChord: number, tipChord: number, thickness: number): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -rootChord * 0.5);
+  shape.lineTo(span, -tipChord * 0.5 + 0.55);
+  shape.lineTo(span, tipChord * 0.5 + 0.55);
+  shape.lineTo(0, rootChord * 0.5);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: thickness,
+    bevelEnabled: true,
+    bevelThickness: thickness * 0.25,
+    bevelSize: 0.04,
+    bevelSegments: 1,
+  });
+  geo.rotateX(Math.PI / 2);
+  geo.center();
+  return geo;
+}
+
 export function createPlayerShip(textures: TexturePack): PlayerShipRig {
   const root = new THREE.Group();
   root.name = 'ship_player_root';
@@ -42,106 +62,173 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
     gradientMap: textures.toonGradient,
   });
   const darkMat = new THREE.MeshToonMaterial({
-    color: 0x394252,
+    color: 0x485469,
     gradientMap: textures.toonGradient,
   });
   const canopyMat = new THREE.MeshToonMaterial({
-    color: 0x1a3652,
-    emissive: 0x0b2036,
+    color: 0x3b88c3,
+    emissive: 0x163f66,
     gradientMap: textures.toonGradient,
   });
   const accentMat = new THREE.MeshToonMaterial({
-    color: 0xe0662e,
+    color: 0xef6a32,
+    gradientMap: textures.toonGradient,
+  });
+  const goldMat = new THREE.MeshToonMaterial({
+    color: 0xffc857,
     gradientMap: textures.toonGradient,
   });
   const flameOuterMat = new THREE.MeshBasicMaterial({ color: 0x38e8ff });
   const flameCoreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const flashMat = new THREE.MeshBasicMaterial({ color: 0xfff7b8 });
 
-  // Main fuselage (points toward -Z)
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.5, 3.6), hullMat);
-  nose.position.set(0, 0, -2.1);
+  // Sleek tapered nose cone (faceted octagonal fuselage pointing toward -Z)
+  const noseGeo = new THREE.CylinderGeometry(0.18, 0.62, 4.4, 8);
+  noseGeo.rotateX(-Math.PI / 2);
+  noseGeo.scale(1.08, 0.62, 1.0);
+  const nose = new THREE.Mesh(noseGeo, hullMat);
+  nose.position.set(0, -0.02, -2.5);
   hullGroup.add(nose);
 
-  const noseTip = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.3, 1.4), accentMat);
-  noseTip.position.set(0, -0.05, -4.4);
-  hullGroup.add(noseTip);
+  // Sharp nose pitot / sensor tip
+  const tipGeo = new THREE.ConeGeometry(0.18, 1.05, 6);
+  tipGeo.rotateX(-Math.PI / 2);
+  const tip = new THREE.Mesh(tipGeo, accentMat);
+  tip.position.set(0, -0.03, -5.15);
+  hullGroup.add(tip);
 
-  const midBody = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.8, 2.9), hullMat);
-  midBody.position.set(0, 0.02, 0.8);
+  // Sculpted mid fuselage + dorsal spine
+  const midGeo = new THREE.CylinderGeometry(0.62, 0.92, 3.2, 8);
+  midGeo.rotateX(-Math.PI / 2);
+  midGeo.scale(1.18, 0.64, 1.0);
+  const midBody = new THREE.Mesh(midGeo, hullMat);
+  midBody.position.set(0, 0.0, 1.05);
   hullGroup.add(midBody);
 
-  // Side intake blocks
-  const intakeL = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 1.5), darkMat);
-  intakeL.position.set(-0.92, -0.06, -0.45);
-  hullGroup.add(intakeL);
-  const intakeR = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 1.5), darkMat);
-  intakeR.position.set(0.92, -0.06, -0.45);
-  hullGroup.add(intakeR);
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.34, 3.4), darkMat);
+  spine.position.set(0, 0.42, 0.85);
+  hullGroup.add(spine);
 
-  // Exterior canopy (visible in chase view)
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.46, 1.75), canopyMat);
-  canopy.position.set(0, 0.56, -0.35);
+  // Recessed armored canopy bubble
+  const canopyGeo = new THREE.SphereGeometry(0.54, 10, 8);
+  canopyGeo.scale(0.88, 0.56, 2.05);
+  const canopy = new THREE.Mesh(canopyGeo, canopyMat);
+  canopy.position.set(0, 0.48, -0.45);
   hullGroup.add(canopy);
 
-  // Twin swept split wings (iconic silhouettes, original geometry)
-  const wingAngles = [
+  // Canopy frame ribs
+  const rib = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.12, 0.14), darkMat);
+  rib.position.set(0, 0.64, -0.82);
+  hullGroup.add(rib);
+
+  // Sculpted side engine intake cowlings
+  [-1, 1].forEach((side) => {
+    const cowling = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.5, 2.6), darkMat);
+    cowling.position.set(side * 1.02, -0.05, 0.85);
+    hullGroup.add(cowling);
+
+    const intakeRing = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.56, 0.24), accentMat);
+    intakeRing.position.set(side * 1.02, -0.05, -0.48);
+    hullGroup.add(intakeRing);
+
+    const intakeHole = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 0.34, 0.18),
+      new THREE.MeshBasicMaterial({ color: 0x0c1828 }),
+    );
+    intakeHole.position.set(side * 1.02, -0.05, -0.58);
+    hullGroup.add(intakeHole);
+
+    // Sensor blister
+    const blister = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.9, 6), goldMat);
+    blister.rotation.x = Math.PI / 2;
+    blister.position.set(side * 0.66, -0.26, -1.65);
+    hullGroup.add(blister);
+  });
+
+  // Swept beveled split wings + laser barrels + cooling fins + quad thrusters
+  const wingGeo = makeSweptWingGeometry(2.65, 1.85, 0.72, 0.1);
+  const thrusterFlames: THREE.Mesh[] = [];
+  const thrusterCores: THREE.Mesh[] = [];
+
+  const wingConfigs = [
     { side: -1, yOff: 0.22, rot: -0.22 },
     { side: -1, yOff: -0.22, rot: 0.22 },
     { side: 1, yOff: 0.22, rot: 0.22 },
     { side: 1, yOff: -0.22, rot: -0.22 },
   ];
 
-  const thrusterFlames: THREE.Mesh[] = [];
-  const thrusterCores: THREE.Mesh[] = [];
-
-  wingAngles.forEach((cfg, idx) => {
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.14, 1.48), hullMat);
-    wing.position.set(cfg.side * 1.98, cfg.yOff, 0.9);
+  wingConfigs.forEach((cfg, idx) => {
+    const wing = new THREE.Mesh(wingGeo, hullMat);
+    wing.position.set(cfg.side * 2.15, cfg.yOff, 1.0);
+    wing.scale.set(cfg.side, 1, 1);
     wing.rotation.z = cfg.rot;
     hullGroup.add(wing);
 
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 1.52), accentMat);
-    stripe.position.set(cfg.side * 2.25, cfg.yOff * 1.15, 0.9);
+    // Wing racing stripe
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 1.1), accentMat);
+    stripe.position.set(cfg.side * 2.2, cfg.yOff * 1.25, 0.98);
     stripe.rotation.z = cfg.rot;
     hullGroup.add(stripe);
 
-    const cannon = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 2.25), darkMat);
-    cannon.position.set(cfg.side * 3.15, cfg.yOff * 1.85, -0.2);
-    hullGroup.add(cannon);
+    // Wingtip laser cannon barrel & emitter ring
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 2.85, 6), darkMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(cfg.side * 3.45, cfg.yOff * 2.15, -0.15);
+    hullGroup.add(barrel);
 
-    // Engine nacelle + dual-core thruster flame
-    const nacelle = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 1.38), darkMat);
-    nacelle.position.set(cfg.side * 0.94, cfg.yOff * 1.4, 1.78);
+    const tipEmit = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 6), goldMat);
+    tipEmit.rotation.x = Math.PI / 2;
+    tipEmit.position.set(cfg.side * 3.45, cfg.yOff * 2.15, -1.55);
+    hullGroup.add(tipEmit);
+
+    // Cylindrical engine pod + thruster nozzle + layered glowing exhaust
+    const nacelle = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 1.65, 8), darkMat);
+    nacelle.rotation.x = Math.PI / 2;
+    nacelle.position.set(cfg.side * 0.96, cfg.yOff * 1.45, 1.85);
     hullGroup.add(nacelle);
+
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.35, 8), goldMat);
+    nozzle.rotation.x = Math.PI / 2;
+    nozzle.position.set(cfg.side * 0.96, cfg.yOff * 1.45, 2.62);
+    hullGroup.add(nozzle);
 
     const socket = new THREE.Object3D();
     socket.name = `socket_thruster_0${idx + 1}`;
-    socket.position.set(cfg.side * 0.94, cfg.yOff * 1.4, 2.58);
+    socket.position.set(cfg.side * 0.96, cfg.yOff * 1.45, 2.75);
     hullGroup.add(socket);
 
-    const flame = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 1.35), flameOuterMat);
-    flame.position.set(0, 0, 0.62);
+    const flameGeo = new THREE.ConeGeometry(0.22, 1.6, 6);
+    flameGeo.rotateX(Math.PI / 2);
+    const flame = new THREE.Mesh(flameGeo, flameOuterMat);
+    flame.position.set(0, 0, 0.8);
     socket.add(flame);
     thrusterFlames.push(flame);
 
-    const core = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.95), flameCoreMat);
-    core.position.set(0, 0, 0.4);
+    const coreGeo = new THREE.ConeGeometry(0.11, 1.1, 6);
+    coreGeo.rotateX(Math.PI / 2);
+    const core = new THREE.Mesh(coreGeo, flameCoreMat);
+    core.position.set(0, 0, 0.52);
     socket.add(core);
     thrusterCores.push(core);
   });
 
-  // Tail fins
-  const finL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.68, 1.12), accentMat);
-  finL.position.set(-0.52, 0.6, 1.85);
-  hullGroup.add(finL);
-  const finR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.68, 1.12), accentMat);
-  finR.position.set(0.52, 0.6, 1.85);
-  hullGroup.add(finR);
+  // Angled twin tail stabilizers
+  [-1, 1].forEach((side) => {
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.88, 1.25), accentMat);
+    fin.position.set(side * 0.62, 0.68, 2.02);
+    fin.rotation.z = side * -0.22;
+    fin.rotation.x = -0.22;
+    hullGroup.add(fin);
+  });
+
+  // Rear stabilizer keel
+  const rudder = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.68, 1.0), goldMat);
+  rudder.position.set(0, -0.52, 2.1);
+  hullGroup.add(rudder);
 
   // Pixel wireframe shield pulse dome (flashes on hit)
   const shieldDome = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(4.1, 1),
+    new THREE.IcosahedronGeometry(4.4, 1),
     new THREE.MeshBasicMaterial({
       color: 0x48e5ff,
       wireframe: true,
@@ -156,31 +243,31 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
   // Muzzle sockets
   const muzzleLeft = new THREE.Object3D();
   muzzleLeft.name = 'socket_muzzle_l';
-  muzzleLeft.position.set(-3.15, 0, -1.35);
+  muzzleLeft.position.set(-3.45, 0, -1.7);
   root.add(muzzleLeft);
 
   const muzzleRight = new THREE.Object3D();
   muzzleRight.name = 'socket_muzzle_r';
-  muzzleRight.position.set(3.15, 0, -1.35);
+  muzzleRight.position.set(3.45, 0, -1.7);
   root.add(muzzleRight);
 
-  const muzzleFlashL = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.52, 1.05), flashMat);
+  const muzzleFlashL = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), flashMat);
   muzzleFlashL.visible = false;
   muzzleLeft.add(muzzleFlashL);
 
-  const muzzleFlashR = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.52, 1.05), flashMat);
+  const muzzleFlashR = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), flashMat);
   muzzleFlashR.visible = false;
   muzzleRight.add(muzzleFlashR);
 
-  // Camera anchors (GDD naming convention)
+  // Camera anchors
   const cockpitAnchor = new THREE.Object3D();
   cockpitAnchor.name = 'anchor_cockpit_cam';
-  cockpitAnchor.position.set(0, 0.52, -0.55);
+  cockpitAnchor.position.set(0, 0.56, -0.55);
   root.add(cockpitAnchor);
 
   const chaseAnchor = new THREE.Object3D();
   chaseAnchor.name = 'anchor_chase_cam';
-  chaseAnchor.position.set(0, 2.45, 9.0);
+  chaseAnchor.position.set(0, 2.45, 9.2);
   root.add(chaseAnchor);
 
   // First-person cockpit interior frame + 3D dashboard base
@@ -192,7 +279,7 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
     map: textures.cockpitMetal,
     gradientMap: textures.toonGradient,
   });
-  const trimMat = new THREE.MeshBasicMaterial({ color: 0x132030 });
+  const trimMat = new THREE.MeshBasicMaterial({ color: 0x16283d });
   const stripMat = new THREE.MeshBasicMaterial({ color: 0x3be8ff });
   const amberMat = new THREE.MeshBasicMaterial({ color: 0xffa63b });
 
@@ -228,8 +315,8 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
   topBar.position.set(0, 1.04, -1.15);
   cockpitGroup.add(topBar);
 
-  const noseCockpit = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.2, 2.2), hullMat);
-  noseCockpit.position.set(0, -0.1, -2.55);
+  const noseCockpit = new THREE.Mesh(noseGeo, hullMat);
+  noseCockpit.position.set(0, -0.14, -2.55);
   cockpitGroup.add(noseCockpit);
 
   return {
@@ -260,40 +347,54 @@ export function createEnemyMesh(
     emissiveIntensity: 0,
   });
   const glowMat = new THREE.MeshBasicMaterial({ color: kind === 'fighter' ? 0xff4252 : 0xffaa2b });
+  const darkMat = new THREE.MeshToonMaterial({
+    color: 0x3a4358,
+    gradientMap: textures.toonGradient,
+  });
 
   if (kind === 'fighter') {
-    const pod = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.2, 1.6), hullMat);
+    const pod = new THREE.Mesh(new THREE.IcosahedronGeometry(0.95, 1), hullMat);
     group.add(pod);
 
-    const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.3, 3.2), hullMat);
-    wingL.position.set(-1.95, 0, 0);
+    const wingGeo = new THREE.CylinderGeometry(2.15, 2.15, 0.16, 6);
+    wingGeo.rotateZ(Math.PI / 2);
+
+    const wingL = new THREE.Mesh(wingGeo, hullMat);
+    wingL.position.set(-2.05, 0, 0);
     group.add(wingL);
 
-    const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.3, 3.2), hullMat);
-    wingR.position.set(1.95, 0, 0);
+    const wingR = new THREE.Mesh(wingGeo, hullMat);
+    wingR.position.set(2.05, 0, 0);
     group.add(wingR);
 
-    const strutL = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.36, 0.56), hullMat);
+    const strutL = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 1.5, 6), darkMat);
+    strutL.rotation.z = Math.PI / 2;
     strutL.position.set(-1.25, 0, 0);
     group.add(strutL);
 
-    const strutR = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.36, 0.56), hullMat);
+    const strutR = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 1.5, 6), darkMat);
+    strutR.rotation.z = Math.PI / 2;
     strutR.position.set(1.25, 0, 0);
     group.add(strutR);
 
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.4, 0.25), glowMat);
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.42, 0.3), glowMat);
     eye.position.set(0, 0.1, -0.82);
     group.add(eye);
   } else {
     const body = new THREE.Mesh(new THREE.BoxGeometry(3.5, 1.85, 5.4), hullMat);
     group.add(body);
-    const prow = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.25, 2.3), hullMat);
-    prow.position.set(0, 0, -3.5);
+    const prow = new THREE.Mesh(new THREE.ConeGeometry(1.75, 3.0, 6), hullMat);
+    prow.rotation.x = -Math.PI / 2;
+    prow.position.set(0, 0, -4.1);
     group.add(prow);
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.52, 2.7), hullMat);
-    wing.position.set(0, -0.2, 0.5);
+    const wing = new THREE.Mesh(makeSweptWingGeometry(3.6, 2.6, 1.1, 0.28), hullMat);
+    wing.position.set(1.8, -0.2, 0.4);
     group.add(wing);
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.15, 1.65), hullMat);
+    const wingL = new THREE.Mesh(makeSweptWingGeometry(3.6, 2.6, 1.1, 0.28), hullMat);
+    wingL.position.set(-1.8, -0.2, 0.4);
+    wingL.scale.x = -1;
+    group.add(wingL);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.15, 1.65), darkMat);
     bridge.position.set(0, 1.4, 0.8);
     group.add(bridge);
     const core = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.52, 0.42), glowMat);
@@ -313,13 +414,12 @@ export function createCapitalShip(textures: TexturePack): CapitalShipRig {
     gradientMap: textures.toonGradient,
   });
   const darkMat = new THREE.MeshToonMaterial({
-    color: 0x353c48,
+    color: 0x454f62,
     gradientMap: textures.toonGradient,
   });
   const engineGlow = new THREE.MeshBasicMaterial({ color: 0x62e8ff });
   const navBeacons: THREE.Mesh[] = [];
 
-  // Wedge main hull (constructed from tiered low-poly blocks for crisp silhouette)
   const mainHull = new THREE.Mesh(new THREE.BoxGeometry(92, 14, 210), hullMat);
   group.add(mainHull);
 
@@ -338,7 +438,6 @@ export function createCapitalShip(textures: TexturePack): CapitalShipRig {
   prow.position.set(0, 0, -155);
   group.add(prow);
 
-  // Command bridge tower
   const towerStem = new THREE.Mesh(new THREE.BoxGeometry(20, 26, 26), darkMat);
   towerStem.position.set(0, 28, 56);
   group.add(towerStem);
@@ -347,7 +446,6 @@ export function createCapitalShip(textures: TexturePack): CapitalShipRig {
   bridgeHead.position.set(0, 44, 56);
   group.add(bridgeHead);
 
-  // Destructible Stage 1: Shield Generator Domes
   const domeGeo = new THREE.OctahedronGeometry(7.2, 0);
   const shieldDomes: THREE.Mesh[] = [];
   [-16, 16].forEach((x, idx) => {
@@ -359,7 +457,6 @@ export function createCapitalShip(textures: TexturePack): CapitalShipRig {
     shieldDomes.push(dome);
   });
 
-  // Destructible Stage 2: Deck Turret Array
   const turrets: THREE.Mesh[] = [];
   const turretCoords: [number, number, number][] = [
     [-26, 19, -20],
@@ -375,7 +472,6 @@ export function createCapitalShip(textures: TexturePack): CapitalShipRig {
     turrets.push(turret);
   });
 
-  // Destructible Stage 3: Exposed Reactor Core
   const reactorMat = new THREE.MeshBasicMaterial({ color: 0x3be8ff });
   const reactorCore = new THREE.Mesh(new THREE.OctahedronGeometry(11.5, 0), reactorMat);
   reactorCore.name = 'boss_reactor_core';
@@ -383,7 +479,6 @@ export function createCapitalShip(textures: TexturePack): CapitalShipRig {
   reactorCore.visible = false;
   group.add(reactorCore);
 
-  // Rear engine bank glow
   for (let i = -2; i <= 2; i += 1) {
     const r = i === 0 ? 11.5 : Math.abs(i) === 1 ? 8.5 : 6.2;
     const eng = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 4.5, 8), engineGlow);
@@ -392,7 +487,6 @@ export function createCapitalShip(textures: TexturePack): CapitalShipRig {
     group.add(eng);
   }
 
-  // Blinking navigation beacons
   const beaconGeo = new THREE.BoxGeometry(2.8, 2.8, 2.8);
   const beaconCoords: [number, number, number][] = [
     [-46, 8, -98],

@@ -14,7 +14,7 @@ export const MAX_MISSILES = 28;
 export const MAX_EXPLOSIONS = 300;
 export const MAX_SMOKE = 220;
 export const MAX_SHOCKWAVES = 16;
-export const DUST_COUNT = 220;
+export const DUST_COUNT = 160;
 export const ASTEROID_COUNT = 68;
 
 export interface AsteroidData {
@@ -40,7 +40,11 @@ export class SpaceScene {
   public readonly asteroidMesh: THREE.InstancedMesh;
   public readonly fxLightA: THREE.PointLight;
   public readonly fxLightB: THREE.PointLight;
+  public readonly hemiLight: THREE.HemisphereLight;
+  public readonly keyLight: THREE.DirectionalLight;
+  public readonly rimLight: THREE.DirectionalLight;
 
+  private readonly fogRef: THREE.FogExp2;
   private readonly enemyRigs = new Map<number, EnemyMeshRig>();
   private readonly tmpMatrix = new THREE.Matrix4();
   private readonly tmpQuat = new THREE.Quaternion();
@@ -51,56 +55,93 @@ export class SpaceScene {
 
   constructor() {
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x060a18, 0.00105);
+    this.fogRef = new THREE.FogExp2(0x111d3a, 0.00052);
+    this.scene.fog = this.fogRef;
 
     this.textures = createTexturePack();
 
-    // Skybox dome (nebula + stars)
+    // Skybox dome (nebula + crisp fixed stars, unaffected by fog)
     const sky = new THREE.Mesh(
-      new THREE.SphereGeometry(1400, 20, 14),
+      new THREE.SphereGeometry(1400, 28, 18),
       new THREE.MeshBasicMaterial({
         map: this.textures.nebulaSky,
         side: THREE.BackSide,
         depthWrite: false,
+        fog: false,
       }),
     );
     this.scene.add(sky);
 
-    // Distant ringed planet landmark for anti-disorientation reference
+    // Vivid ringed gas-giant planet landmark (unaffected by fog so it never turns dark)
     const planet = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(145, 2),
+      new THREE.SphereGeometry(155, 24, 18),
       new THREE.MeshToonMaterial({
-        color: 0x3b638f,
+        map: this.textures.planetBands,
         gradientMap: this.textures.toonGradient,
+        emissive: new THREE.Color(0x28456e),
+        emissiveMap: this.textures.planetBands,
+        emissiveIntensity: 0.65,
+        fog: false,
       }),
     );
-    planet.position.set(-540, 180, -760);
+    planet.position.set(-460, 145, -720);
+    planet.rotation.set(0.22, -0.45, 0.14);
     this.scene.add(planet);
 
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(190, 265, 28),
+    // Soft atmospheric rim glow around planet
+    const atmo = new THREE.Mesh(
+      new THREE.SphereGeometry(166, 20, 16),
       new THREE.MeshBasicMaterial({
-        color: 0x99b8dc,
-        side: THREE.DoubleSide,
+        color: 0x6ecbff,
         transparent: true,
-        opacity: 0.48,
+        opacity: 0.16,
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
       }),
     );
-    ring.position.copy(planet.position);
-    ring.rotation.set(1.25, 0.2, 0.35);
-    this.scene.add(ring);
+    atmo.position.copy(planet.position);
+    this.scene.add(atmo);
 
-    // Hard-edged retro lighting + cool back rim light
-    const hemi = new THREE.HemisphereLight(0x88b8ff, 0x261838, 0.95);
-    this.scene.add(hemi);
+    const ringInner = new THREE.Mesh(
+      new THREE.RingGeometry(195, 232, 36),
+      new THREE.MeshBasicMaterial({
+        color: 0xd9c2a3,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.55,
+        fog: false,
+      }),
+    );
+    ringInner.position.copy(planet.position);
+    ringInner.rotation.set(1.25, 0.22, 0.35);
+    this.scene.add(ringInner);
 
-    const dir = new THREE.DirectionalLight(0xfff1dc, 1.6);
-    dir.position.set(180, 260, 140);
-    this.scene.add(dir);
+    const ringOuter = new THREE.Mesh(
+      new THREE.RingGeometry(240, 280, 36),
+      new THREE.MeshBasicMaterial({
+        color: 0x99c4e6,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.42,
+        fog: false,
+      }),
+    );
+    ringOuter.position.copy(planet.position);
+    ringOuter.rotation.set(1.25, 0.22, 0.35);
+    this.scene.add(ringOuter);
 
-    const rim = new THREE.DirectionalLight(0x4cb8ff, 0.65);
-    rim.position.set(-160, 60, -240);
-    this.scene.add(rim);
+    // Brighter, high-readability lighting (keeps hulls crisp on all sides)
+    this.hemiLight = new THREE.HemisphereLight(0xb8d4ff, 0x453566, 1.35);
+    this.scene.add(this.hemiLight);
+
+    this.keyLight = new THREE.DirectionalLight(0xfff5e6, 2.0);
+    this.keyLight.position.set(190, 260, 220);
+    this.scene.add(this.keyLight);
+
+    this.rimLight = new THREE.DirectionalLight(0x6bd0ff, 1.05);
+    this.rimLight.position.set(-180, 80, -240);
+    this.scene.add(this.rimLight);
 
     this.fxLightA = new THREE.PointLight(0xffaa55, 0, 65, 1.5);
     this.fxLightB = new THREE.PointLight(0x55e8ff, 0, 45, 1.5);
@@ -128,9 +169,14 @@ export class SpaceScene {
     this.populateAsteroids();
     this.scene.add(this.asteroidMesh);
 
-    // Dust stream InstancedMesh (anti-motion-sickness speed reference)
-    const dustGeo = new THREE.BoxGeometry(0.18, 0.18, 0.9);
-    const dustMat = new THREE.MeshBasicMaterial({ color: 0xb9d8ff });
+    // Fine, subtle dust motes (no heavy raindrop streaks)
+    const dustGeo = new THREE.BoxGeometry(0.055, 0.055, 0.28);
+    const dustMat = new THREE.MeshBasicMaterial({
+      color: 0xaad4ff,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    });
     this.dustMesh = new THREE.InstancedMesh(dustGeo, dustMat, DUST_COUNT);
     this.dustMesh.frustumCulled = false;
     for (let i = 0; i < DUST_COUNT; i += 1) {
@@ -200,8 +246,24 @@ export class SpaceScene {
     this.scene.add(this.shockwaveMesh);
   }
 
+  public setDustVisible(visible: boolean): void {
+    this.dustMesh.visible = visible;
+  }
+
+  public setFogEnabled(enabled: boolean): void {
+    this.scene.fog = enabled ? this.fogRef : null;
+  }
+
+  public setLightingScale(scale: number): void {
+    this.hemiLight.intensity = 1.35 * scale;
+    this.keyLight.intensity = 2.0 * scale;
+    this.rimLight.intensity = 1.05 * scale;
+  }
+
   public updateDust(center: THREE.Vector3, speedRatio: number): void {
-    const streak = 0.7 + speedRatio * 4.2;
+    if (!this.dustMesh.visible) return;
+    // Keep dust fine and subtle instead of heavy raindrop streaks
+    const streak = 0.8 + speedRatio * 1.4;
     this.tmpScale.set(1, 1, streak);
     for (let i = 0; i < DUST_COUNT; i += 1) {
       const p = this.dustPositions[i];

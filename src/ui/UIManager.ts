@@ -427,6 +427,22 @@ export class UIManager {
             </button>
           </div>
           <label class="setting-row">
+            <span>BRIGHTNESS (${Math.round(s.brightness * 100)}%)</span>
+            <input type="range" min="80" max="180" value="${Math.round(s.brightness * 100)}" data-key="brightness" />
+          </label>
+          <div class="setting-row">
+            <span>SPACE DUST</span>
+            <button type="button" class="toggle-btn ${s.dust ? 'on' : ''}" data-toggle="dust">
+              ${s.dust ? 'ON' : 'OFF'}
+            </button>
+          </div>
+          <div class="setting-row">
+            <span>SPACE FOG</span>
+            <button type="button" class="toggle-btn ${s.fog ? 'on' : ''}" data-toggle="fog">
+              ${s.fog ? 'ON' : 'OFF'}
+            </button>
+          </div>
+          <label class="setting-row">
             <span>SENSITIVITY (${s.sensitivity.toFixed(1)})</span>
             <input type="range" min="40" max="200" value="${Math.round(s.sensitivity * 100)}" data-key="sensitivity" />
           </label>
@@ -455,6 +471,14 @@ export class UIManager {
       if (label) label.textContent = `VOLUME (${Math.round(val * 100)}%)`;
     });
 
+    this.settingsModal.querySelector('[data-key="brightness"]')?.addEventListener('input', (e) => {
+      const val = Number((e.target as HTMLInputElement).value) / 100;
+      this.settings.brightness = val;
+      this.actions.onSettingsChange({ ...this.settings });
+      const label = (e.target as HTMLElement).previousElementSibling;
+      if (label) label.textContent = `BRIGHTNESS (${Math.round(val * 100)}%)`;
+    });
+
     this.settingsModal.querySelector('[data-key="sensitivity"]')?.addEventListener('input', (e) => {
       const val = Number((e.target as HTMLInputElement).value) / 100;
       this.settings.sensitivity = val;
@@ -471,6 +495,8 @@ export class UIManager {
           this.settings.resolution = this.settings.resolution === '360p' ? '270p' : '360p';
         }
         if (key === 'dither') this.settings.dither = !this.settings.dither;
+        if (key === 'dust') this.settings.dust = !this.settings.dust;
+        if (key === 'fog') this.settings.fog = !this.settings.fog;
         if (key === 'invertY') this.settings.invertY = !this.settings.invertY;
         if (key === 'autoChaseOnRoll') {
           this.settings.autoChaseOnRoll = !this.settings.autoChaseOnRoll;
@@ -546,6 +572,17 @@ export class UIManager {
         <button type="button" class="dev-btn" data-dev="b2">TUR</button>
         <button type="button" class="dev-btn" data-dev="b3">CORE</button>
       </div>
+      <div class="dev-sub">VISUALS (${Math.round(this.settings.brightness * 100)}%)</div>
+      <div class="dev-row">
+        <button type="button" class="dev-btn" data-dev="br-dn">BRT-</button>
+        <button type="button" class="dev-btn" data-dev="br-up">BRT+</button>
+        <button type="button" class="dev-btn ${this.settings.dust ? 'on' : ''}" data-dev="dust">
+          DUST
+        </button>
+        <button type="button" class="dev-btn ${this.settings.fog ? 'on' : ''}" data-dev="fog">
+          FOG
+        </button>
+      </div>
       <div class="dev-sub">QUICK</div>
       <div class="dev-row">
         <button type="button" class="dev-btn" data-dev="view">1P/3P</button>
@@ -581,6 +618,22 @@ export class UIManager {
           this.actions.dev.onJumpBoss('TURRETS');
         } else if (act === 'b3') {
           this.actions.dev.onJumpBoss('REACTOR_CORE');
+        } else if (act === 'br-dn') {
+          this.settings.brightness = Math.max(0.8, Number((this.settings.brightness - 0.1).toFixed(2)));
+          this.actions.onSettingsChange({ ...this.settings });
+          this.renderDevDrawer();
+        } else if (act === 'br-up') {
+          this.settings.brightness = Math.min(1.8, Number((this.settings.brightness + 0.1).toFixed(2)));
+          this.actions.onSettingsChange({ ...this.settings });
+          this.renderDevDrawer();
+        } else if (act === 'dust') {
+          this.settings.dust = !this.settings.dust;
+          this.actions.onSettingsChange({ ...this.settings });
+          this.renderDevDrawer();
+        } else if (act === 'fog') {
+          this.settings.fog = !this.settings.fog;
+          this.actions.onSettingsChange({ ...this.settings });
+          this.renderDevDrawer();
         } else if (act === 'view') {
           this.actions.dev.onToggleView();
         } else if (act === 'win') {

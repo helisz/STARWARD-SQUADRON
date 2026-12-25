@@ -8,6 +8,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
   volume: 0.7,
   resolution: '360p',
   dither: true,
+  brightness: 1.22,
+  dust: true,
+  fog: true,
   sensitivity: 1.0,
   invertY: false,
   autoChaseOnRoll: false,
@@ -29,6 +32,12 @@ export function loadSettings(): GameSettings {
           ? parsed.resolution
           : DEFAULT_SETTINGS.resolution,
       dither: typeof parsed.dither === 'boolean' ? parsed.dither : DEFAULT_SETTINGS.dither,
+      brightness:
+        typeof parsed.brightness === 'number'
+          ? Math.max(0.8, Math.min(1.8, parsed.brightness))
+          : DEFAULT_SETTINGS.brightness,
+      dust: typeof parsed.dust === 'boolean' ? parsed.dust : DEFAULT_SETTINGS.dust,
+      fog: typeof parsed.fog === 'boolean' ? parsed.fog : DEFAULT_SETTINGS.fog,
       sensitivity:
         typeof parsed.sensitivity === 'number'
           ? Math.max(0.4, Math.min(2.0, parsed.sensitivity))

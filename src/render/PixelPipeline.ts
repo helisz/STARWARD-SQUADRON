@@ -15,6 +15,7 @@ const POST_FRAG = /* glsl */ `
   uniform float uDither;
   uniform float uColorLevels;
   uniform float uInvertFlash;
+  uniform float uBrightness;
   varying vec2 vUv;
 
   float bayer4x4(vec2 pos) {
@@ -41,7 +42,9 @@ const POST_FRAG = /* glsl */ `
 
   void main() {
     vec4 col = texture2D(tDiffuse, vUv);
-    vec3 c = col.rgb;
+    vec3 c = col.rgb * uBrightness;
+    // Gentle midtone gamma lift so dark hulls & space retain rich detail
+    c = pow(max(c, vec3(0.0)), vec3(0.88));
 
     if (uDither > 0.5) {
       float b = bayer4x4(floor(vUv * uResolution)) - 0.5;
@@ -69,7 +72,7 @@ export class PixelPipeline {
   private renderWidth = 640;
   private renderHeight = 360;
 
-  constructor(canvas: HTMLCanvasElement, tier: ResolutionTier, dither: boolean) {
+  constructor(canvas: HTMLCanvasElement, tier: ResolutionTier, dither: boolean, brightness = 1.18) {
     this.tier = tier;
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -90,8 +93,9 @@ export class PixelPipeline {
         tDiffuse: { value: this.target.texture },
         uResolution: { value: new THREE.Vector2(this.renderWidth, this.renderHeight) },
         uDither: { value: dither ? 1.0 : 0.0 },
-        uColorLevels: { value: 24.0 },
+        uColorLevels: { value: 28.0 },
         uInvertFlash: { value: 0.0 },
+        uBrightness: { value: brightness },
       },
       vertexShader: POST_VERT,
       fragmentShader: POST_FRAG,
@@ -110,6 +114,10 @@ export class PixelPipeline {
 
   public setDither(enabled: boolean): void {
     this.postMaterial.uniforms.uDither.value = enabled ? 1.0 : 0.0;
+  }
+
+  public setBrightness(val: number): void {
+    this.postMaterial.uniforms.uBrightness.value = Math.max(0.6, Math.min(2.0, val));
   }
 
   public setInvertFlash(active: boolean): void {
