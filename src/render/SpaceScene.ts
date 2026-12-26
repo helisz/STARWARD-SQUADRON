@@ -464,11 +464,11 @@ export class SpaceScene {
   ): Promise<void> {
     const loader = new GLTFLoader();
     const base = import.meta.env.BASE_URL || './';
-    const expected = [6835204, 6651200];
-    const progress = [0, 0];
+    const expected = [6835204, 6651200, 6395912];
+    const progress = [0, 0, 0];
 
     const emitProgress = (status: string) => {
-      const avg = (progress[0] + progress[1]) * 0.5;
+      const avg = (progress[0] + progress[1] + progress[2]) / 3;
       onProgress?.(Math.max(0, Math.min(1, avg)), status);
     };
 
@@ -691,7 +691,70 @@ export class SpaceScene {
       );
     });
 
-    return Promise.all([loadFighter, loadDreadnought]).then(() => {
+    // 3. First-Person Cockpit Interior GLB (oriented -Z forward, aligned to live cockpitScreen)
+    const loadCockpit = new Promise<void>((resolve) => {
+      loader.load(
+        `${base}models/cockpit.glb`,
+        (gltf) => {
+          const model = gltf.scene;
+          this.enhanceGlbMaterials(model);
+          model.traverse((node) => {
+            if ((node as THREE.Mesh).isMesh) {
+              const mesh = node as THREE.Mesh;
+              mesh.castShadow = false;
+              mesh.receiveShadow = false;
+              const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+              for (const m of mats) {
+                if (m instanceof THREE.MeshStandardMaterial) {
+                  m.emissive.setHex(0x283c56);
+                  m.emissiveIntensity = 0.34;
+                  m.envMapIntensity = 1.45;
+                  m.roughness = Math.max(0.32, Math.min(0.75, m.roughness));
+                  m.metalness = Math.min(0.65, m.metalness);
+                  m.needsUpdate = true;
+                }
+              }
+            }
+          });
+
+          // Scale 3.2x and position pilot eye cleanly above nose & behind canopy struts
+          const s = 3.2;
+          model.scale.setScalar(s);
+          model.position.set(0, -0.295 * s, -0.58 * s);
+          model.updateMatrixWorld(true);
+
+          // Hide old procedural cockpit frame meshes while keeping live cockpitScreen & fill light
+          for (const child of this.playerRig.cockpitGroup.children) {
+            if (child === this.playerRig.cockpitScreen) continue;
+            if ((child as THREE.Light).isLight) continue;
+            child.visible = false;
+          }
+
+          // Align live 3D instrument screen flush over the GLB's 3-panel console bay (100% visible & clickable)
+          this.playerRig.cockpitScreen.position.set(0, -0.544, -1.305);
+          this.playerRig.cockpitScreen.rotation.set(-0.22, 0, 0);
+          this.playerRig.cockpitScreen.scale.set(1.22, 1.18, 1);
+
+          this.playerRig.cockpitGroup.add(model);
+
+          progress[2] = 1;
+          emitProgress('COCKPIT ONLINE');
+          resolve();
+        },
+        (evt) => {
+          const total = evt.lengthComputable && evt.total > 0 ? evt.total : expected[2];
+          progress[2] = Math.min(0.98, evt.loaded / total);
+          emitProgress('LOADING COCKPIT MODEL...');
+        },
+        () => {
+          progress[2] = 1;
+          emitProgress('USING FALLBACK COCKPIT');
+          resolve();
+        },
+      );
+    });
+
+    return Promise.all([loadFighter, loadDreadnought, loadCockpit]).then(() => {
       onProgress?.(1, 'ALL SYSTEMS READY');
     });
   }
