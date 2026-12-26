@@ -39,9 +39,9 @@ export class HudRenderer {
     // Shield hit vignette
     if (snap.shieldHitTimer > 0) {
       const alpha = Math.min(0.32, snap.shieldHitTimer * 0.95);
-      ctx.strokeStyle = `rgba(72, 229, 255, ${alpha})`;
-      ctx.lineWidth = 10;
-      ctx.strokeRect(5, 5, this.width - 10, this.height - 10);
+      ctx.strokeStyle = `rgba(77, 255, 136, ${alpha})`;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, this.width - 8, this.height - 8);
     }
 
     // Enemy & boss part markers + lead indicators
@@ -57,22 +57,29 @@ export class HudRenderer {
       this.drawIncomingWarning(snap);
     }
 
-    // Desert arena boundary / altitude / ground proximity warning
+    // Arena boundary / altitude / ground proximity warning (clean frameless Ace Combat HUD style)
     if (!snap.countdownText && snap.boundaryWarning) {
       const pulse = Math.sin(performance.now() * 0.018) > -0.25;
       if (pulse) {
         const isPullUp = snap.boundaryWarning === 'PULL UP';
+        const warnCol = isPullUp ? '#ff3d4e' : '#ffc845';
         ctx.save();
         ctx.font = `700 ${Math.min(28, Math.max(18, Math.floor(this.width * 0.022)))}px "Chakra Petch", sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         const wy = this.height * (isPullUp ? 0.66 : 0.2);
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-        ctx.fillRect(this.width * 0.5 - 150, wy - 18, 300, 36);
-        ctx.strokeStyle = isPullUp ? '#ff4444' : '#ffbe3b';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(this.width * 0.5 - 150, wy - 18, 300, 36);
-        ctx.fillStyle = isPullUp ? '#ff5555' : '#ffd166';
+        // Clean thin top & bottom HUD hairline bars only (no opaque box)
+        ctx.strokeStyle = warnCol;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(this.width * 0.5 - 110, wy - 18);
+        ctx.lineTo(this.width * 0.5 + 110, wy - 18);
+        ctx.moveTo(this.width * 0.5 - 110, wy + 18);
+        ctx.lineTo(this.width * 0.5 + 110, wy + 18);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.fillText(snap.boundaryWarning, this.width * 0.5 + 1.5, wy + 1.5);
+        ctx.fillStyle = warnCol;
         ctx.fillText(snap.boundaryWarning, this.width * 0.5, wy);
         ctx.restore();
       }
@@ -101,15 +108,15 @@ export class HudRenderer {
       if (isCleared) {
         const fontSize = Math.min(44, Math.max(26, Math.floor(this.width * 0.036)));
         ctx.font = `700 ${fontSize}px "Chakra Petch", sans-serif`;
-        ctx.fillStyle = '#040a16';
-        ctx.fillText(snap.bannerText, this.width * 0.5 + 3, this.height * 0.42 + 3);
-        ctx.fillStyle = '#3ef2a8';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.fillText(snap.bannerText, this.width * 0.5 + 2, this.height * 0.42 + 2);
+        ctx.fillStyle = '#4dff88';
         ctx.fillText(snap.bannerText, this.width * 0.5, this.height * 0.42);
       } else {
         ctx.font = '700 20px "Chakra Petch", sans-serif';
-        ctx.fillStyle = '#07111f';
-        ctx.fillText(snap.bannerText, this.width * 0.5 + 2, this.height * 0.24 + 2);
-        ctx.fillStyle = '#ffd166';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.fillText(snap.bannerText, this.width * 0.5 + 1.5, this.height * 0.24 + 1.5);
+        ctx.fillStyle = '#b8ffd0';
         ctx.fillText(snap.bannerText, this.width * 0.5, this.height * 0.24);
       }
       ctx.restore();
@@ -128,13 +135,13 @@ export class HudRenderer {
       ctx.font = `700 ${isGo ? 56 : 72}px "Chakra Petch", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#040a16';
-      ctx.fillText(snap.countdownText, this.width * 0.5 + 4, this.height * 0.44 + 4);
-      ctx.fillStyle = isGo ? '#3ef2a8' : '#ffd166';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+      ctx.fillText(snap.countdownText, this.width * 0.5 + 3, this.height * 0.44 + 3);
+      ctx.fillStyle = isGo ? '#4dff88' : '#b8ffd0';
       ctx.fillText(snap.countdownText, this.width * 0.5, this.height * 0.44);
 
       ctx.font = '700 13px "JetBrains Mono", monospace';
-      ctx.fillStyle = '#9be7ff';
+      ctx.fillStyle = '#4dff88';
       ctx.fillText(isGo ? 'ENGAGE HOSTILES' : 'LAUNCH SEQUENCE', this.width * 0.5, this.height * 0.44 + 50);
       ctx.restore();
     }
@@ -147,8 +154,8 @@ export class HudRenderer {
     const maxR = Math.hypot(cx, cy);
     const t = performance.now() * 0.015;
     ctx.save();
-    ctx.strokeStyle = 'rgba(130, 232, 255, 0.34)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(110, 255, 165, 0.28)';
+    ctx.lineWidth = 1.5;
     for (let i = 0; i < 16; i += 1) {
       const a = (i / 16) * Math.PI * 2 + Math.sin(t * 0.1 + i) * 0.04;
       const inner = maxR * (0.48 + ((i * 7 + t) % 10) * 0.025);
@@ -218,25 +225,36 @@ export class HudRenderer {
     const x = Math.round((this.width - w) * 0.5);
     const y = 52;
 
+    ctx.save();
     ctx.font = '700 11px "Chakra Petch", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffdd57';
-    ctx.fillText(snap.bossLabel, this.width * 0.5, y - 4);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+    ctx.fillText(snap.bossLabel, this.width * 0.5 + 1, y - 4);
+    ctx.fillStyle = '#b8ffd0';
+    ctx.fillText(snap.bossLabel, this.width * 0.5, y - 5);
 
-    ctx.fillStyle = 'rgba(8, 12, 24, 0.85)';
-    ctx.fillRect(x, y, w, 10);
-    ctx.strokeStyle = '#ff44aa';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(x, y, w, 10);
+    ctx.fillStyle = 'rgba(3, 14, 8, 0.36)';
+    ctx.fillRect(x, y, w, 6);
 
     const barCol =
       snap.bossStage === 'SHIELD_DOMES'
-        ? '#ff44aa'
+        ? '#4dff88'
         : snap.bossStage === 'TURRETS'
-          ? '#ffaa2b'
-          : '#3be8ff';
+          ? '#ffc845'
+          : '#ff3d4e';
     ctx.fillStyle = barCol;
-    ctx.fillRect(x + 2, y + 2, Math.round((w - 4) * Math.max(0, Math.min(1, snap.bossHpRatio))), 6);
+    ctx.fillRect(x, y, Math.round(w * Math.max(0, Math.min(1, snap.bossHpRatio))), 6);
+
+    // Subtle end ticks only (no box outline)
+    ctx.strokeStyle = 'rgba(77, 255, 136, 0.72)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x - 2, y - 2);
+    ctx.lineTo(x - 2, y + 8);
+    ctx.moveTo(x + w + 2, y - 2);
+    ctx.lineTo(x + w + 2, y + 8);
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawMarkers(snap: HudSnapshot): void {
@@ -370,19 +388,19 @@ export class HudRenderer {
 
     const barW = 46;
     const barY = cy + 20;
-    ctx.fillStyle = 'rgba(6, 14, 28, 0.72)';
-    ctx.fillRect(cx - barW / 2, barY, barW, 4);
-    ctx.fillStyle = snap.overheated ? '#ff4d5e' : snap.heat > 0.72 ? '#ffaa2b' : '#52e8ff';
-    ctx.fillRect(cx - barW / 2, barY, Math.round(barW * snap.heat), 4);
+    ctx.fillStyle = 'rgba(3, 14, 8, 0.34)';
+    ctx.fillRect(cx - barW / 2, barY, barW, 3);
+    ctx.fillStyle = snap.overheated ? '#ff3d4e' : snap.heat > 0.72 ? '#ffc845' : '#4dff88';
+    ctx.fillRect(cx - barW / 2, barY, Math.round(barW * snap.heat), 3);
 
-    // Flanking fighter-style SPD (left) and THR (right) brackets beside center reticle
+    // Flanking Ace Combat fighter-style SPD (left) and THR (right) brackets beside center reticle
     ctx.save();
     ctx.font = '700 10px "JetBrains Mono", monospace';
     ctx.textBaseline = 'middle';
 
-    // Subtle side brackets
-    ctx.strokeStyle = 'rgba(155, 231, 255, 0.45)';
-    ctx.lineWidth = 1;
+    // Subtle green HUD side brackets
+    ctx.strokeStyle = 'rgba(77, 255, 136, 0.65)';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(cx - 24, cy - 11);
     ctx.lineTo(cx - 28, cy - 11);
@@ -396,16 +414,22 @@ export class HudRenderer {
 
     // Left: SPD
     ctx.textAlign = 'right';
-    ctx.fillStyle = snap.boostActive ? '#52e8ff' : '#9be7ff';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+    ctx.fillText('SPD', cx - 32, cy - 4);
+    ctx.fillText(`${Math.round(snap.speed)}`, cx - 32, cy + 7);
+    ctx.fillStyle = snap.boostActive ? '#b8ffd0' : '#4dff88';
     ctx.fillText('SPD', cx - 33, cy - 5);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#e6fff0';
     ctx.fillText(`${Math.round(snap.speed)}`, cx - 33, cy + 6);
 
     // Right: THR
     ctx.textAlign = 'left';
-    ctx.fillStyle = snap.driftActive ? '#ffe066' : '#9be7ff';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+    ctx.fillText('THR', cx + 34, cy - 4);
+    ctx.fillText(`${Math.round(snap.throttle * 100)}%`, cx + 34, cy + 7);
+    ctx.fillStyle = snap.driftActive ? '#ffc845' : '#4dff88';
     ctx.fillText('THR', cx + 33, cy - 5);
-    ctx.fillStyle = snap.driftActive ? '#ffe066' : '#ffffff';
+    ctx.fillStyle = snap.driftActive ? '#ffc845' : '#e6fff0';
     ctx.fillText(`${Math.round(snap.throttle * 100)}%`, cx + 33, cy + 6);
     ctx.restore();
   }
@@ -421,7 +445,7 @@ export class HudRenderer {
       ctx.save();
       ctx.font = '700 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillStyle = snap.driftActive ? '#ffe066' : snap.boostActive ? '#52e8ff' : '#52ff9b';
+      ctx.fillStyle = snap.driftActive ? '#ffc845' : snap.boostActive ? '#b8ffd0' : '#4dff88';
       ctx.fillText(
         snap.driftActive ? 'DRIFT' : snap.boostActive ? 'BOOST' : 'ROLL',
         cx,
@@ -445,7 +469,7 @@ export class HudRenderer {
     if (snap.driftActive || snap.boostActive || snap.rollActive) {
       ctx.font = '700 11px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillStyle = snap.driftActive ? '#ffe066' : snap.boostActive ? '#52e8ff' : '#52ff9b';
+      ctx.fillStyle = snap.driftActive ? '#ffc845' : snap.boostActive ? '#b8ffd0' : '#4dff88';
       ctx.fillText(
         snap.driftActive ? 'DRIFT' : snap.boostActive ? 'BOOST' : 'ROLL',
         radarX,
@@ -454,35 +478,41 @@ export class HudRenderer {
     }
 
     const cx = Math.round(w * 0.5);
-    this.drawGaugeBar(cx - 106, 12, 98, 8, snap.shield / snap.maxShield, '#48e5ff', 'SHD');
-    this.drawGaugeBar(cx + 8, 12, 98, 8, snap.hull / snap.maxHull, '#ff9f43', 'HUL');
-    this.drawEnergyStrip(cx - 84, 28, snap);
+    const hullRatio = snap.hull / snap.maxHull;
+    this.drawGaugeBar(cx - 106, 12, 98, 7, snap.shield / snap.maxShield, '#4dff88', 'SHD');
+    this.drawGaugeBar(
+      cx + 8,
+      12,
+      98,
+      7,
+      hullRatio,
+      hullRatio < 0.35 ? '#ff3d4e' : hullRatio < 0.65 ? '#ffc845' : '#4dff88',
+      'HUL',
+    );
+    this.drawEnergyStrip(cx - 84, 27, snap);
   }
 
   private drawRadar(cx: number, cy: number, r: number, snap: HudSnapshot): void {
     const ctx = this.ctx;
     ctx.save();
-    ctx.fillStyle = 'rgba(6, 18, 32, 0.82)';
+    ctx.fillStyle = 'rgba(3, 14, 8, 0.28)';
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = '#38e8d8';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(77, 255, 136, 0.78)';
+    ctx.lineWidth = 1.4;
     ctx.stroke();
 
-    // 3D wireframe sphere latitude & longitude grid lines (matching reference radar sphere)
-    ctx.strokeStyle = 'rgba(56, 232, 216, 0.34)';
-    ctx.lineWidth = 1;
+    // Clean Ace Combat green 3D wireframe sphere grid
+    ctx.strokeStyle = 'rgba(77, 255, 136, 0.28)';
+    ctx.lineWidth = 0.9;
     ctx.beginPath();
-    // Longitude ellipses
     ctx.ellipse(cx, cy, r * 0.36, r, 0, 0, Math.PI * 2);
     ctx.ellipse(cx, cy, r * 0.72, r, 0, 0, Math.PI * 2);
-    // Latitude ellipses
     ctx.ellipse(cx, cy, r, r * 0.32, 0, 0, Math.PI * 2);
     ctx.ellipse(cx, cy - r * 0.48, r * 0.87, r * 0.16, 0, 0, Math.PI * 2);
     ctx.ellipse(cx, cy + r * 0.48, r * 0.87, r * 0.16, 0, 0, Math.PI * 2);
-    // Cross axes
     ctx.moveTo(cx - r, cy);
     ctx.lineTo(cx + r, cy);
     ctx.moveTo(cx, cy - r);
@@ -493,22 +523,22 @@ export class HudRenderer {
       const bx = cx + b.x * (r - 5);
       const by = cy - b.y * (r - 5);
       if (b.kind === 'capital') {
-        ctx.fillStyle = '#a0b9d6';
+        ctx.fillStyle = '#b8ffd0';
         ctx.fillRect(Math.round(bx - 4), Math.round(by - 2), 8, 4);
       } else if (b.kind === 'boss_part') {
-        ctx.fillStyle = b.isLocked ? '#ffdd57' : '#ff44aa';
+        ctx.fillStyle = b.isLocked ? '#ffc845' : '#ff44aa';
         ctx.fillRect(Math.round(bx - 3), Math.round(by - 3), 6, 6);
       } else if (b.kind === 'elite') {
-        ctx.fillStyle = b.isLocked ? '#ffdd57' : '#ff2e63';
+        ctx.fillStyle = b.isLocked ? '#ffc845' : '#ff3d4e';
         ctx.fillRect(Math.round(bx - 3), Math.round(by - 3), 6, 6);
       } else {
-        ctx.fillStyle = b.isLocked ? '#ffdd57' : b.kind === 'gunboat' ? '#ff9f43' : '#ff4d5e';
+        ctx.fillStyle = b.isLocked ? '#ffc845' : b.kind === 'gunboat' ? '#ff9f43' : '#ff3d4e';
         const s = b.kind === 'gunboat' ? 5 : 4;
         ctx.fillRect(Math.round(bx - s / 2), Math.round(by - s / 2), s, s);
       }
     }
 
-    ctx.fillStyle = '#52ff9b';
+    ctx.fillStyle = '#4dff88';
     ctx.fillRect(cx - 2, cy - 2, 4, 4);
     ctx.restore();
   }
@@ -524,38 +554,51 @@ export class HudRenderer {
   ): void {
     const ctx = this.ctx;
     const clamped = Math.max(0, Math.min(1, ratio));
-    ctx.fillStyle = 'rgba(5, 12, 24, 0.8)';
+    ctx.save();
+    // Clean frameless HUD track + thin end ticks
+    ctx.fillStyle = 'rgba(3, 14, 8, 0.34)';
     ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = 'rgba(155, 231, 255, 0.45)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x, y, w, h);
     ctx.fillStyle = color;
-    ctx.fillRect(x + 1, y + 1, Math.round((w - 2) * clamped), h - 2);
+    ctx.fillRect(x, y, Math.round(w * clamped), h);
+
+    ctx.strokeStyle = 'rgba(77, 255, 136, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 1);
+    ctx.lineTo(x, y + h + 1);
+    ctx.moveTo(x + w, y - 1);
+    ctx.lineTo(x + w, y + h + 1);
+    ctx.stroke();
 
     ctx.font = '700 9px "JetBrains Mono", monospace';
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+    ctx.fillText(label, x + 4, y + h);
+    ctx.fillStyle = '#e6fff0';
     ctx.fillText(label, x + 3, y + h - 1);
+    ctx.restore();
   }
 
   private drawEnergyStrip(x: number, y: number, snap: HudSnapshot): void {
     const ctx = this.ctx;
     const wts = ENERGY_PRESETS[snap.energyPreset];
     const items = [
-      { label: 'W', val: wts.wpn / 1.5, col: '#ff6b6b' },
-      { label: 'S', val: wts.shd / 1.5, col: '#48e5ff' },
-      { label: 'E', val: wts.eng / 1.5, col: '#ffe066' },
+      { label: 'W', val: wts.wpn / 1.5, col: '#4dff88' },
+      { label: 'S', val: wts.shd / 1.5, col: '#b8ffd0' },
+      { label: 'E', val: wts.eng / 1.5, col: '#ffc845' },
     ];
     items.forEach((it, idx) => {
       const ix = x + idx * 58;
       ctx.font = '700 9px "JetBrains Mono", monospace';
       ctx.textAlign = 'left';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+      ctx.fillText(it.label, ix + 1, y + 8);
       ctx.fillStyle = it.col;
       ctx.fillText(it.label, ix, y + 7);
-      ctx.fillStyle = 'rgba(8, 16, 30, 0.78)';
-      ctx.fillRect(ix + 10, y + 1, 40, 6);
+      ctx.fillStyle = 'rgba(3, 14, 8, 0.34)';
+      ctx.fillRect(ix + 10, y + 2, 40, 4);
       ctx.fillStyle = it.col;
-      ctx.fillRect(ix + 11, y + 2, Math.round(38 * it.val), 4);
+      ctx.fillRect(ix + 10, y + 2, Math.round(40 * it.val), 4);
     });
   }
 }

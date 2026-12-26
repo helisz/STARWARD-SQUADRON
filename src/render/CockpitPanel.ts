@@ -46,72 +46,72 @@ export class CockpitPanel {
     const w = 1024;
     const h = 512;
 
-    // Brushed metallic avionics bezel surround
-    ctx.fillStyle = '#1b2434';
+    // Clean dark green-black OLED avionics background (minimal outer hairline)
+    ctx.fillStyle = '#040e08';
     ctx.fillRect(0, 0, w, h);
 
-    ctx.strokeStyle = '#6480a8';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(4, 4, w - 8, h - 8);
-    ctx.strokeStyle = '#080e18';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(11, 11, w - 22, h - 22);
+    ctx.strokeStyle = 'rgba(77, 255, 136, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(6, 6, w - 12, h - 12);
 
     // === ROW 1 (TOP EDGE): 4 CLICKABLE MODE SWITCHES (BAL / WPN / SHD / ENG) ===
     const modes: { id: EnergyPreset; label: string; color: string }[] = [
-      { id: 'BAL', label: 'BAL', color: '#ffd166' },
-      { id: 'WPN', label: 'WPN', color: '#3ef2a8' },
-      { id: 'SHD', label: 'SHD', color: '#44d2ff' },
-      { id: 'ENG', label: 'ENG', color: '#ff9f43' },
+      { id: 'BAL', label: 'BAL', color: '#4dff88' },
+      { id: 'WPN', label: 'WPN', color: '#4dff88' },
+      { id: 'SHD', label: 'SHD', color: '#4dff88' },
+      { id: 'ENG', label: 'ENG', color: '#ffc845' },
     ];
     const swGap = 14;
     const swMargin = 22;
     const swW = Math.floor((w - swMargin * 2 - swGap * 3) / 4);
     const swY = 18;
-    const swH = 56;
+    const swH = 54;
 
     modes.forEach((m, idx) => {
       const x = swMargin + idx * (swW + swGap);
       const active = snap.energyPreset === m.id;
 
-      ctx.fillStyle = active ? m.color : '#0a1324';
+      ctx.fillStyle = active ? m.color : 'rgba(77, 255, 136, 0.06)';
       ctx.fillRect(x, swY, swW, swH);
 
-      ctx.strokeStyle = active ? '#ffffff' : '#4a658c';
-      ctx.lineWidth = active ? 3.5 : 2;
+      ctx.strokeStyle = active ? '#b8ffd0' : 'rgba(77, 255, 136, 0.38)';
+      ctx.lineWidth = active ? 3 : 1.5;
       ctx.strokeRect(x, swY, swW, swH);
 
-      // Physical switch indicator LED on left of button
-      ctx.fillStyle = active ? '#06101e' : m.color;
-      ctx.fillRect(x + 14, swY + 18, 12, 20);
+      // Indicator LED on left of button
+      ctx.fillStyle = active ? '#031208' : m.color;
+      ctx.fillRect(x + 14, swY + 17, 10, 20);
 
-      ctx.font = '700 28px "Chakra Petch", sans-serif';
+      ctx.font = '700 27px "Chakra Petch", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = active ? '#050b16' : m.color;
+      ctx.fillStyle = active ? '#031208' : m.color;
       ctx.fillText(m.label, x + swW * 0.54, swY + swH * 0.53);
     });
 
-    // === ROW 2: COMPACT TELEMETRY STRIP ===
-    ctx.fillStyle = '#050b16';
-    ctx.fillRect(22, 84, w - 44, 46);
-    ctx.strokeStyle = '#47628a';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(22, 84, w - 44, 46);
+    // === ROW 2: COMPACT TELEMETRY STRIP (clean hairline separator only) ===
+    ctx.strokeStyle = 'rgba(77, 255, 136, 0.28)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(22, 84);
+    ctx.lineTo(w - 22, 84);
+    ctx.moveTo(22, 130);
+    ctx.lineTo(w - 22, 130);
+    ctx.stroke();
 
     // EMP badge
-    ctx.fillStyle = snap.empReady ? '#b78cff' : '#263145';
-    ctx.fillRect(34, 93, 86, 28);
+    ctx.fillStyle = snap.empReady ? '#4dff88' : 'rgba(77, 255, 136, 0.1)';
+    ctx.fillRect(28, 93, 84, 28);
     ctx.font = '700 18px "Chakra Petch", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = snap.empReady ? '#090612' : '#7b8ba6';
-    ctx.fillText('EMP', 77, 108);
+    ctx.fillStyle = snap.empReady ? '#031208' : 'rgba(130, 210, 160, 0.45)';
+    ctx.fillText('EMP', 70, 108);
 
     // Center Wave / Boss readout
     ctx.font = '700 23px "Chakra Petch", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffe066';
+    ctx.fillStyle = '#b8ffd0';
     const modeStr =
       snap.bossStage !== 'NONE'
         ? `BOSS: ${snap.bossStage.replace('_', ' ')}`
@@ -121,111 +121,109 @@ export class CockpitPanel {
     // Right Missile & Kill count
     ctx.font = '700 22px "JetBrains Mono", monospace';
     ctx.textAlign = 'right';
-    ctx.fillStyle = snap.missiles > 0 ? '#ffaa38' : '#ff384d';
+    ctx.fillStyle = snap.missiles > 0 ? '#ffc845' : '#ff3d4e';
     ctx.fillText(`MSL ${snap.missiles}`, w - 155, 108);
-    ctx.fillStyle = '#3ef2a8';
-    ctx.fillText(`K ${snap.kills}`, w - 34, 108);
+    ctx.fillStyle = '#4dff88';
+    ctx.fillText(`K ${snap.kills}`, w - 28, 108);
 
     // === MAIN INSTRUMENT ROW (y = 140..492, height = 352) ===
     const rowY = 140;
     const rowH = 352;
 
+    // Clean vertical hairline dividers instead of heavy module boxes
+    ctx.strokeStyle = 'rgba(77, 255, 136, 0.22)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(334, rowY + 10);
+    ctx.lineTo(334, rowY + rowH - 10);
+    ctx.moveTo(690, rowY + 10);
+    ctx.lineTo(690, rowY + rowH - 10);
+    ctx.stroke();
+
     // LEFT MODULE: Bold SHD / HUL / BLASTER bars
-    this.drawModuleBox(22, rowY, 304, rowH);
     const shdPct = Math.round((snap.shield / snap.maxShield) * 100);
     const hulPct = Math.round((snap.hull / snap.maxHull) * 100);
     const heatPct = Math.round((1 - snap.heat) * 100);
 
     this.drawBigMeter(
-      38,
+      34,
       rowY + 18,
-      272,
+      280,
       78,
       snap.shield / snap.maxShield,
-      snap.shieldHitTimer > 0 ? '#ffffff' : '#38f0ff',
+      snap.shieldHitTimer > 0 ? '#ffffff' : '#4dff88',
       'SHIELD',
       `${shdPct}%`,
     );
     this.drawBigMeter(
-      38,
+      34,
       rowY + 132,
-      272,
+      280,
       78,
       snap.hull / snap.maxHull,
-      hulPct > 35 ? '#ff9f43' : '#ff384d',
+      hulPct > 35 ? '#4dff88' : '#ff3d4e',
       'HULL',
       `${hulPct}%`,
     );
     this.drawBigMeter(
-      38,
+      34,
       rowY + 246,
-      272,
+      280,
       78,
       1 - snap.heat,
-      snap.overheated ? '#ff384d' : '#52ff9b',
+      snap.overheated ? '#ff3d4e' : '#b8ffd0',
       snap.overheated ? 'OVERHEAT' : 'BLASTER',
       snap.overheated ? 'HOT!' : `${heatPct}%`,
     );
 
     // CENTER MODULE: Large High-Contrast 3D Wireframe Sphere Radar
-    this.drawModuleBox(340, rowY, 344, rowH);
     this.drawSphereRadar(512, rowY + rowH * 0.5, 148, snap);
 
-    // RIGHT MODULE: Chunky WPN / SHD / ENG Columns + BOOST Meter
-    this.drawModuleBox(698, rowY, 304, rowH);
+    // RIGHT MODULE: Clean WPN / SHD / ENG Columns + BOOST Meter
     const wts = ENERGY_PRESETS[snap.energyPreset];
     this.drawEnergyColumn(
-      724,
+      718,
       rowY + 20,
-      74,
+      76,
       180,
       wts.wpn / 1.5,
-      '#52ff9b',
+      '#4dff88',
       'WPN',
       snap.energyPreset === 'WPN',
     );
     this.drawEnergyColumn(
-      813,
+      809,
       rowY + 20,
-      74,
+      76,
       180,
       wts.shd / 1.5,
-      '#38f0ff',
+      '#4dff88',
       'SHD',
       snap.energyPreset === 'SHD',
     );
     this.drawEnergyColumn(
-      902,
+      900,
       rowY + 20,
-      74,
+      76,
       180,
       wts.eng / 1.5,
-      '#ffd166',
+      '#ffc845',
       'ENG',
       snap.energyPreset === 'ENG',
     );
 
     this.drawBigMeter(
-      718,
+      714,
       rowY + 252,
-      264,
+      276,
       72,
       snap.boostEnergy,
-      snap.boostActive ? '#ffffff' : '#ff8838',
+      snap.boostActive ? '#ffffff' : '#4dff88',
       'BOOST',
       `${Math.round(snap.boostEnergy * 100)}%`,
     );
 
     this.texture.needsUpdate = true;
-  }
-
-  private drawModuleBox(x: number, y: number, w: number, h: number): void {
-    const ctx = this.ctx;
-    ctx.fillStyle = '#040812';
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = '#587299';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(x, y, w, h);
   }
 
   private drawBigMeter(
@@ -249,15 +247,15 @@ export class CockpitPanel {
 
     ctx.font = '700 22px "JetBrains Mono", monospace';
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#e6fff0';
     ctx.fillText(valueText, x + w, y);
 
     const barY = y + 30;
     const barH = h - 34;
-    ctx.fillStyle = '#0c1526';
+    ctx.fillStyle = 'rgba(77, 255, 136, 0.06)';
     ctx.fillRect(x, barY, w, barH);
-    ctx.strokeStyle = '#405678';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(77, 255, 136, 0.34)';
+    ctx.lineWidth = 1.5;
     ctx.strokeRect(x, barY, w, barH);
 
     const segs = 10;
@@ -267,7 +265,7 @@ export class CockpitPanel {
     const lit = Math.round(clamped * segs);
 
     for (let i = 0; i < segs; i += 1) {
-      ctx.fillStyle = i < lit ? color : '#182438';
+      ctx.fillStyle = i < lit ? color : 'rgba(77, 255, 136, 0.12)';
       ctx.fillRect(x + pad + i * (segW + gap), barY + pad, segW, barH - pad * 2);
     }
   }
@@ -290,22 +288,22 @@ export class CockpitPanel {
     const segH = Math.floor((h - pad * 2 - (segs - 1) * gap) / segs);
     const lit = Math.round(clamped * segs);
 
-    ctx.fillStyle = '#0a1222';
+    ctx.fillStyle = 'rgba(77, 255, 136, 0.05)';
     ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = highlighted ? '#ffffff' : '#465e82';
-    ctx.lineWidth = highlighted ? 4 : 2;
+    ctx.strokeStyle = highlighted ? '#b8ffd0' : 'rgba(77, 255, 136, 0.34)';
+    ctx.lineWidth = highlighted ? 3 : 1.5;
     ctx.strokeRect(x, y, w, h);
 
     for (let i = 0; i < segs; i += 1) {
       const sy = y + h - pad - (i + 1) * segH - i * gap;
-      ctx.fillStyle = i < lit ? color : '#182438';
+      ctx.fillStyle = i < lit ? color : 'rgba(77, 255, 136, 0.12)';
       ctx.fillRect(x + pad, sy, w - pad * 2, segH);
     }
 
     ctx.font = '700 22px "Chakra Petch", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillStyle = highlighted ? '#ffffff' : color;
+    ctx.fillStyle = highlighted ? '#e6fff0' : color;
     ctx.fillText(label, x + w * 0.5, y + h + 8);
   }
 
@@ -313,17 +311,17 @@ export class CockpitPanel {
     const ctx = this.ctx;
     ctx.save();
 
-    ctx.fillStyle = '#041624';
+    ctx.fillStyle = 'rgba(6, 28, 15, 0.58)';
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = '#48ffe8';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#4dff88';
+    ctx.lineWidth = 3.5;
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(72, 255, 232, 0.45)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(77, 255, 136, 0.38)';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.ellipse(cx, cy, r * 0.34, r, 0, 0, Math.PI * 2);
     ctx.ellipse(cx, cy, r * 0.68, r, 0, 0, Math.PI * 2);
@@ -340,17 +338,17 @@ export class CockpitPanel {
       const bx = cx + b.x * (r - 16);
       const by = cy - b.y * (r - 16);
       if (b.kind === 'capital') {
-        ctx.fillStyle = '#c5dcf5';
+        ctx.fillStyle = '#b8ffd0';
         ctx.fillRect(Math.round(bx - 12), Math.round(by - 5), 24, 10);
       } else {
         const col = b.isLocked
-          ? '#ff384d'
+          ? '#ff3d4e'
           : b.kind === 'boss_part'
             ? '#ff44aa'
             : b.kind === 'elite'
-              ? '#ff2e63'
+              ? '#ff3d4e'
               : b.kind === 'gunboat'
-                ? '#ffaa38'
+                ? '#ffc845'
                 : '#ff9f43';
         const s =
           b.isLocked
@@ -365,7 +363,7 @@ export class CockpitPanel {
       }
     }
 
-    ctx.fillStyle = '#52ff9b';
+    ctx.fillStyle = '#4dff88';
     ctx.fillRect(cx - 7, cy - 7, 14, 14);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(cx - 2, cy - 2, 4, 4);
