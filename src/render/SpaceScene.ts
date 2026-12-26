@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { StageId } from '../config/types';
+import { buildCityEnvironment, type CityEnvironment } from './CityTerrain';
 import {
   buildDesertEnvironment,
   getDesertHeight,
@@ -64,8 +65,11 @@ export class SpaceScene {
   public readonly keyLight: THREE.DirectionalLight;
   public readonly rimLight: THREE.DirectionalLight;
 
+  public readonly cityEnv: CityEnvironment;
+
   private readonly fogRef: THREE.FogExp2;
   private readonly desertFogRef: THREE.FogExp2;
+  private readonly cityFogRef: THREE.FogExp2;
   private readonly spaceBackdrop: THREE.Group;
   private readonly desertEnv: DesertEnvironment;
   private readonly spaceSunPos = new THREE.Vector3(2170, 1190, -2730);
@@ -84,6 +88,7 @@ export class SpaceScene {
     this.scene = new THREE.Scene();
     this.fogRef = new THREE.FogExp2(0x0b152b, 0.00046);
     this.desertFogRef = new THREE.FogExp2(0xdab789, 0.00024);
+    this.cityFogRef = new THREE.FogExp2(0x523142, 0.00028);
     this.scene.fog = this.fogRef;
 
     this.spaceBackdrop = new THREE.Group();
@@ -91,6 +96,9 @@ export class SpaceScene {
 
     this.desertEnv = buildDesertEnvironment();
     this.scene.add(this.desertEnv.group);
+
+    this.cityEnv = buildCityEnvironment();
+    this.scene.add(this.cityEnv.group);
 
     this.textures = createTexturePack();
 
@@ -741,21 +749,28 @@ export class SpaceScene {
   public setFogEnabled(enabled: boolean): void {
     if (!enabled) {
       this.scene.fog = null;
+    } else if (this.theme === 'desert') {
+      this.scene.fog = this.desertFogRef;
+    } else if (this.theme === 'city') {
+      this.scene.fog = this.cityFogRef;
     } else {
-      this.scene.fog = this.theme === 'desert' ? this.desertFogRef : this.fogRef;
+      this.scene.fog = this.fogRef;
     }
   }
 
   public setTheme(theme: StageId): void {
     this.theme = theme;
+    const isSpace = theme === 'space';
     const isDesert = theme === 'desert';
-    this.spaceBackdrop.visible = !isDesert;
-    this.asteroidMesh.visible = !isDesert;
+    const isCity = theme === 'city';
+    this.spaceBackdrop.visible = isSpace;
+    this.asteroidMesh.visible = isSpace;
     this.desertEnv.group.visible = isDesert;
-    this.dustMesh.visible = !isDesert && this.dustEnabled;
+    this.cityEnv.group.visible = isCity;
+    this.dustMesh.visible = isSpace && this.dustEnabled;
 
     if (this.scene.fog !== null) {
-      this.scene.fog = isDesert ? this.desertFogRef : this.fogRef;
+      this.scene.fog = isDesert ? this.desertFogRef : isCity ? this.cityFogRef : this.fogRef;
     }
 
     if (isDesert) {
@@ -769,6 +784,17 @@ export class SpaceScene {
       this.rimLight.color.setHex(0xf2ba84);
       this.rimLight.position.set(1600, 320, 1400);
       this.rimLight.intensity = 0.55;
+    } else if (isCity) {
+      this.sunPos.copy(this.cityEnv.sunPos);
+      this.hemiLight.color.setHex(0x88649e);
+      this.hemiLight.groundColor.setHex(0x523128);
+      this.hemiLight.intensity = 1.05;
+      this.keyLight.color.setHex(0xffa663);
+      this.keyLight.position.copy(this.cityEnv.sunPos);
+      this.keyLight.intensity = 2.85;
+      this.rimLight.color.setHex(0x52c8ff);
+      this.rimLight.position.set(-1400, 280, 1200);
+      this.rimLight.intensity = 0.65;
     } else {
       this.sunPos.copy(this.spaceSunPos);
       this.hemiLight.color.setHex(0x9bb8eb);
@@ -785,6 +811,11 @@ export class SpaceScene {
 
   public getTheme(): StageId {
     return this.theme;
+  }
+
+  public updateCity(dt: number): void {
+    if (this.theme !== 'city') return;
+    this.cityEnv.update(dt);
   }
 
   public updateDesertShadow(playerPos: THREE.Vector3, playerYaw: number): void {
@@ -804,6 +835,10 @@ export class SpaceScene {
       this.hemiLight.intensity = 1.15 * scale;
       this.keyLight.intensity = 2.65 * scale;
       this.rimLight.intensity = 0.55 * scale;
+    } else if (this.theme === 'city') {
+      this.hemiLight.intensity = 1.05 * scale;
+      this.keyLight.intensity = 2.85 * scale;
+      this.rimLight.intensity = 0.65 * scale;
     } else {
       this.hemiLight.intensity = 1.35 * scale;
       this.keyLight.intensity = 2.0 * scale;

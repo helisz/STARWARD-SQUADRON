@@ -145,6 +145,8 @@ function startGame(stageId: StageId): void {
   sim.setStage(stageId);
   if (stageId === 'desert') {
     pipeline.setBloomProfile(0.92, 0.16);
+  } else if (stageId === 'city') {
+    pipeline.setBloomProfile(0.80, 0.42);
   } else {
     pipeline.setBloomProfile(0.72, 0.78);
   }

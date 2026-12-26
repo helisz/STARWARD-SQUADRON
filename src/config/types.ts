@@ -17,7 +17,7 @@ export type InputMode = 'touch' | 'gamepad';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
-export type StageId = 'space' | 'desert';
+export type StageId = 'space' | 'desert' | 'city';
 
 export type UpgradeId =
   | 'rapid_blaster'

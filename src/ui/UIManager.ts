@@ -270,16 +270,16 @@ export class UIManager {
             </div>
           </button>
 
-          <button type="button" class="stage-card locked" data-locked="true">
+          <button type="button" class="stage-card unlocked" data-stage="3">
             <div class="stage-card-top">
               <span class="stage-code">OPERATION 03</span>
-              <span class="stage-status">LOCKED</span>
+              <span class="stage-status">AVAILABLE</span>
             </div>
             <div class="stage-name">ECLIPSE CITADEL</div>
-            <div class="stage-desc">Breach the orbital defense ring and neutralize long-range railgun batteries.</div>
+            <div class="stage-desc">Dusk megacity dogfight among skyscrapers, skybridges, active rooftop AA turrets, and an overhead Dreadnought.</div>
             <div class="stage-footer">
-              <span>SECTOR CLASSIFIED</span>
-              <span>COMING SOON</span>
+              <span>5 WAVES · AA · BOSS</span>
+              <span class="stage-deploy-cta">DEPLOY →</span>
             </div>
           </button>
 
@@ -332,6 +332,8 @@ export class UIManager {
         this.actions.onPlay('space');
       } else if (card.dataset.stage === '2') {
         this.actions.onPlay('desert');
+      } else if (card.dataset.stage === '3') {
+        this.actions.onPlay('city');
       }
     });
     this.root.appendChild(this.stageSelectEl);

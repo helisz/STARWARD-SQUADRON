@@ -15,6 +15,14 @@ import {
   type UpgradeId,
 } from '../config/types';
 import {
+  CITY_ARENA_X,
+  CITY_ARENA_Z,
+  CITY_GROUND_CLEARANCE,
+  CITY_GROUND_Y,
+  CITY_MAX_ALT,
+  type CityTurretRig,
+} from '../render/CityTerrain';
+import {
   DESERT_ARENA_X,
   DESERT_ARENA_Z,
   DESERT_GROUND_CLEARANCE,
@@ -275,6 +283,15 @@ export class Simulation {
   private stageId: StageId = 'space';
   private boundaryWarning = '';
   private groundBounceCooldown = 0;
+  private cityTurrets: {
+    id: number;
+    rig: CityTurretRig;
+    hp: number;
+    maxHp: number;
+    alive: boolean;
+    fireCooldown: number;
+    hitFlash: number;
+  }[] = [];
 
   constructor(
     space: SpaceScene,
@@ -416,13 +433,44 @@ export class Simulation {
     this.resetRun();
   }
 
+  private getStageCapitalY(stageId: StageId): number {
+    if (stageId === 'city') return 225;
+    if (stageId === 'desert') return Math.max(105, getDesertHeight(60, -320) + 125);
+    return -18;
+  }
+
+  private getStagePlayerStartY(stageId: StageId): number {
+    if (stageId === 'city') return 46;
+    if (stageId === 'desert') return 28;
+    return 8;
+  }
+
+  private resetCityTurrets(): void {
+    this.cityTurrets = this.space.cityEnv.turrets.map((rig, i) => {
+      rig.group.visible = true;
+      rig.baseMat.emissive.setHex(0x162418);
+      rig.baseMat.emissiveIntensity = 0.35;
+      return {
+        id: 9000 + i,
+        rig,
+        hp: 75,
+        maxHp: 75,
+        alive: true,
+        fireCooldown: 1.5 + (i % 4) * 0.55,
+        hitFlash: 0,
+      };
+    });
+  }
+
   public setStage(stageId: StageId): void {
     this.stageId = stageId;
     this.boundaryWarning = '';
     this.groundBounceCooldown = 0;
     this.space.setTheme(stageId);
-    const capY = stageId === 'desert' ? Math.max(105, getDesertHeight(60, -320) + 125) : -18;
-    this.space.capitalShip.position.set(60, capY, -320);
+    this.space.capitalShip.position.set(60, this.getStageCapitalY(stageId), -320);
+    if (stageId === 'city') {
+      this.resetCityTurrets();
+    }
   }
 
   public getStage(): StageId {
@@ -493,14 +541,13 @@ export class Simulation {
    * Retries ONLY the current wave/boss stage, preserving wave progress and earned upgrades.
    */
   public retryCurrentStage(): void {
-    this.playerPos.set(0, this.stageId === 'desert' ? 24 : 8, 95);
-    this.space.capitalShip.position.set(
-      60,
-      this.stageId === 'desert' ? Math.max(105, getDesertHeight(60, -320) + 125) : -18,
-      -320,
-    );
+    this.playerPos.set(0, this.getStagePlayerStartY(this.stageId), 95);
+    this.space.capitalShip.position.set(60, this.getStageCapitalY(this.stageId), -320);
     this.boundaryWarning = '';
     this.groundBounceCooldown = 0;
+    if (this.stageId === 'city') {
+      this.resetCityTurrets();
+    }
     this.playerVel.set(0, 0, -45);
     this.playerQuat.identity();
     this.throttle = 0.55;
@@ -679,14 +726,13 @@ export class Simulation {
   }
 
   public resetRun(): void {
-    this.playerPos.set(0, this.stageId === 'desert' ? 28 : 8, 95);
-    this.space.capitalShip.position.set(
-      60,
-      this.stageId === 'desert' ? Math.max(105, getDesertHeight(60, -320) + 125) : -18,
-      -320,
-    );
+    this.playerPos.set(0, this.getStagePlayerStartY(this.stageId), 95);
+    this.space.capitalShip.position.set(60, this.getStageCapitalY(this.stageId), -320);
     this.boundaryWarning = '';
     this.groundBounceCooldown = 0;
+    if (this.stageId === 'city') {
+      this.resetCityTurrets();
+    }
     this.playerVel.set(0, 0, -45);
     this.playerQuat.identity();
     this.throttle = 0.55;
@@ -1112,6 +1158,171 @@ export class Simulation {
           return;
         }
       }
+    } else if (this.stageId === 'city') {
+      // Soft bounce perimeter walls
+      const warnMargin = 85;
+      let hitWall = false;
+      if (this.playerPos.x > CITY_ARENA_X - warnMargin) {
+        this.boundaryWarning = 'BOUNDARY WARNING';
+        if (this.playerPos.x > CITY_ARENA_X) {
+          this.playerPos.x = CITY_ARENA_X;
+          this.playerVel.x = -Math.max(18, Math.abs(this.playerVel.x) * 0.65);
+          hitWall = true;
+        }
+      } else if (this.playerPos.x < -CITY_ARENA_X + warnMargin) {
+        this.boundaryWarning = 'BOUNDARY WARNING';
+        if (this.playerPos.x < -CITY_ARENA_X) {
+          this.playerPos.x = -CITY_ARENA_X;
+          this.playerVel.x = Math.max(18, Math.abs(this.playerVel.x) * 0.65);
+          hitWall = true;
+        }
+      }
+
+      if (this.playerPos.z > CITY_ARENA_Z - warnMargin) {
+        this.boundaryWarning = 'BOUNDARY WARNING';
+        if (this.playerPos.z > CITY_ARENA_Z) {
+          this.playerPos.z = CITY_ARENA_Z;
+          this.playerVel.z = -Math.max(18, Math.abs(this.playerVel.z) * 0.65);
+          hitWall = true;
+        }
+      } else if (this.playerPos.z < -CITY_ARENA_Z + warnMargin) {
+        this.boundaryWarning = 'BOUNDARY WARNING';
+        if (this.playerPos.z < -CITY_ARENA_Z) {
+          this.playerPos.z = -CITY_ARENA_Z;
+          this.playerVel.z = Math.max(18, Math.abs(this.playerVel.z) * 0.65);
+          hitWall = true;
+        }
+      }
+
+      // Upper sky ceiling soft bounce
+      if (this.playerPos.y > CITY_MAX_ALT - 38) {
+        this.boundaryWarning = 'ALTITUDE LIMIT';
+        if (this.playerPos.y > CITY_MAX_ALT) {
+          this.playerPos.y = CITY_MAX_ALT;
+          this.playerVel.y = -Math.max(14, Math.abs(this.playerVel.y) * 0.55);
+          hitWall = true;
+        }
+      }
+      if (hitWall) {
+        this.triggerShake(0.12, 0.25);
+      }
+
+      // City deck ground collision
+      const agl = this.playerPos.y - CITY_GROUND_Y;
+      if (agl < 22 && !this.boundaryWarning) {
+        this.boundaryWarning = 'PULL UP';
+      }
+      if (agl <= CITY_GROUND_CLEARANCE) {
+        if (this.godMode || this.settings.difficulty === 'easy') {
+          this.playerPos.y = CITY_GROUND_Y + CITY_GROUND_CLEARANCE + 5.2;
+          this.playerVel.y = Math.max(26, Math.abs(this.playerVel.y) * 0.72 + 16);
+          if (this.groundBounceCooldown <= 0) {
+            this.groundBounceCooldown = 0.55;
+            this.spawnExplosion(this.playerPos, 1.35, 16);
+            this.spawnShockwave(this.playerPos, 16, this.colorRingOrange, 0.35);
+            this.triggerShake(0.28, 0.7);
+            this.damagePlayer(22);
+          }
+        } else {
+          this.playerPos.y = CITY_GROUND_Y + CITY_GROUND_CLEARANCE;
+          this.spawnExplosion(this.playerPos, 3.2, 42);
+          this.spawnShockwave(this.playerPos, 36, this.colorRingOrange, 0.55);
+          this.audio.playExplosion(true);
+          this.finishRun(false);
+          return;
+        }
+      }
+
+      // Skyscraper & Skybridge AABB collision (EASY bounces + damage, NORMAL/HARD explodes & fails)
+      const pRad = 3.2;
+      const px = this.playerPos.x;
+      const py = this.playerPos.y;
+      const pz = this.playerPos.z;
+      for (const box of this.space.cityEnv.colliders) {
+        if (
+          px + pRad < box.minX ||
+          px - pRad > box.maxX ||
+          py + pRad < box.minY ||
+          py - pRad > box.maxY ||
+          pz + pRad < box.minZ ||
+          pz - pRad > box.maxZ
+        ) {
+          continue;
+        }
+        const cx = Math.max(box.minX, Math.min(px, box.maxX));
+        const cy = Math.max(box.minY, Math.min(py, box.maxY));
+        const cz = Math.max(box.minZ, Math.min(pz, box.maxZ));
+        const dx = px - cx;
+        const dy = py - cy;
+        const dz = pz - cz;
+        const distSq = dx * dx + dy * dy + dz * dz;
+        if (distSq < pRad * pRad) {
+          if (this.godMode || this.settings.difficulty === 'easy') {
+            let nx = 0;
+            let ny = 0;
+            let nz = 0;
+            const dist = Math.sqrt(distSq);
+            if (dist > 0.001) {
+              nx = dx / dist;
+              ny = dy / dist;
+              nz = dz / dist;
+              const push = pRad - dist + 2.8;
+              this.playerPos.set(px + nx * push, py + ny * push, pz + nz * push);
+            } else {
+              // Deep inside box fallback: push out along shallowest face
+              const dL = px - box.minX;
+              const dR = box.maxX - px;
+              const dB = py - box.minY;
+              const dT = box.maxY - py;
+              const dF = pz - box.minZ;
+              const dK = box.maxZ - pz;
+              const m = Math.min(dL, dR, dB, dT, dF, dK);
+              if (m === dT) {
+                ny = 1;
+                this.playerPos.y = box.maxY + pRad + 2.8;
+              } else if (m === dB) {
+                ny = -1;
+                this.playerPos.y = box.minY - pRad - 2.8;
+              } else if (m === dL) {
+                nx = -1;
+                this.playerPos.x = box.minX - pRad - 2.8;
+              } else if (m === dR) {
+                nx = 1;
+                this.playerPos.x = box.maxX + pRad + 2.8;
+              } else if (m === dF) {
+                nz = -1;
+                this.playerPos.z = box.minZ - pRad - 2.8;
+              } else {
+                nz = 1;
+                this.playerPos.z = box.maxZ + pRad + 2.8;
+              }
+            }
+            const vn = this.playerVel.x * nx + this.playerVel.y * ny + this.playerVel.z * nz;
+            if (vn < 0) {
+              this.playerVel.x -= 1.65 * vn * nx;
+              this.playerVel.y -= 1.65 * vn * ny;
+              this.playerVel.z -= 1.65 * vn * nz;
+            }
+            this.playerVel.x += nx * 16;
+            this.playerVel.y += ny * 16;
+            this.playerVel.z += nz * 16;
+            if (this.groundBounceCooldown <= 0) {
+              this.groundBounceCooldown = 0.55;
+              this.spawnExplosion(this.playerPos, 1.35, 16);
+              this.spawnShockwave(this.playerPos, 16, this.colorRingOrange, 0.35);
+              this.triggerShake(0.28, 0.7);
+              this.damagePlayer(22);
+            }
+            break;
+          } else {
+            this.spawnExplosion(this.playerPos, 3.2, 42);
+            this.spawnShockwave(this.playerPos, 36, this.colorRingOrange, 0.55);
+            this.audio.playExplosion(true);
+            this.finishRun(false);
+            return;
+          }
+        }
+      }
     } else {
       const sectorCenter = this.tmpVecA.set(60, 0, -210);
       const distFromCenter = this.playerPos.distanceTo(sectorCenter);
@@ -1202,6 +1413,15 @@ export class Simulation {
           enemy.hitFlash = 0.25;
         }
       }
+      if (this.stageId === 'city') {
+        for (const t of this.cityTurrets) {
+          if (t.alive && t.rig.worldPos.distanceTo(this.playerPos) < this.upgEmpRadius) {
+            t.hp -= 30;
+            t.hitFlash = 0.25;
+            if (t.hp <= 0) this.destroyCityTurret(t);
+          }
+        }
+      }
     }
 
     // Target lock-on
@@ -1214,6 +1434,7 @@ export class Simulation {
 
     // Update entities
     this.updateEnemies(dt);
+    this.updateCityTurrets(dt);
     this.updateBoss(dt);
     this.updateLasers(dt);
     this.updateMissiles(dt);
@@ -1266,6 +1487,8 @@ export class Simulation {
     if (this.stageId === 'desert') {
       const yaw = new THREE.Euler().setFromQuaternion(this.playerQuat, 'YXZ').y;
       this.space.updateDesertShadow(this.playerPos, yaw);
+    } else if (this.stageId === 'city') {
+      this.space.updateCity(dt);
     }
     this.syncPoolsToMeshes();
     this.updateHudSnapshot();
@@ -1614,6 +1837,10 @@ export class Simulation {
       part.mesh.getWorldPosition(this.tmpVecC);
       return this.tmpVecC;
     }
+    if (this.stageId === 'city') {
+      const turret = this.cityTurrets.find((t) => t.id === id && t.alive);
+      if (turret) return turret.rig.worldPos;
+    }
     return null;
   }
 
@@ -1641,6 +1868,12 @@ export class Simulation {
       if (!this.isPartTargetable(part)) continue;
       part.mesh.getWorldPosition(this.tmpVecB);
       consider(part.id, this.tmpVecB);
+    }
+    if (this.stageId === 'city') {
+      for (const t of this.cityTurrets) {
+        if (!t.alive) continue;
+        consider(t.id, t.rig.worldPos);
+      }
     }
 
     const prevComplete = this.lockProgress >= 0.99;
@@ -1688,6 +1921,42 @@ export class Simulation {
         e.vel.lerp(this.tmpVecB, Math.min(1, dt * (e.kind === 'elite' ? 2.5 : 1.8)));
       }
       e.pos.addScaledVector(e.vel, dt);
+      if (this.stageId === 'desert') {
+        const minAlt = e.kind === 'gunboat' ? 28 : 16;
+        const gy = getDesertHeight(e.pos.x, e.pos.z);
+        if (e.pos.y < gy + minAlt) {
+          e.pos.y = gy + minAlt;
+          if (e.vel.y < 0) e.vel.y = Math.abs(e.vel.y) * 0.4 + 4;
+        }
+        if (e.pos.y > DESERT_MAX_ALT - 12) {
+          e.pos.y = DESERT_MAX_ALT - 12;
+          if (e.vel.y > 0) e.vel.y = -Math.abs(e.vel.y) * 0.4;
+        }
+      } else if (this.stageId === 'city') {
+        const minY = CITY_GROUND_Y + 24;
+        if (e.pos.y < minY) {
+          e.pos.y = minY;
+          if (e.vel.y < 0) e.vel.y = Math.abs(e.vel.y) * 0.4 + 4;
+        }
+        if (e.pos.y > CITY_MAX_ALT - 16) {
+          e.pos.y = CITY_MAX_ALT - 16;
+          if (e.vel.y > 0) e.vel.y = -Math.abs(e.vel.y) * 0.4;
+        }
+        const pad = e.radius + 5;
+        for (const box of this.space.cityEnv.colliders) {
+          if (
+            e.pos.x + pad > box.minX &&
+            e.pos.x - pad < box.maxX &&
+            e.pos.y + pad > box.minY &&
+            e.pos.y - pad < box.maxY &&
+            e.pos.z + pad > box.minZ &&
+            e.pos.z - pad < box.maxZ
+          ) {
+            e.pos.y = box.maxY + pad + 2;
+            e.vel.y = Math.max(12, e.vel.y);
+          }
+        }
+      }
 
       this.tmpMatrix.lookAt(e.pos, this.playerPos, this.axisY);
       e.quat.setFromRotationMatrix(this.tmpMatrix);
@@ -1758,6 +2027,106 @@ export class Simulation {
     }
   }
 
+  private destroyCityTurret(t: {
+    id: number;
+    rig: CityTurretRig;
+    hp: number;
+    maxHp: number;
+    alive: boolean;
+    fireCooldown: number;
+    hitFlash: number;
+  }): void {
+    if (!t.alive) return;
+    t.alive = false;
+    t.hp = 0;
+    t.rig.group.visible = false;
+    this.score += 250;
+    this.killMarkerTimer = 0.28;
+    this.spawnExplosion(t.rig.worldPos, 1.9, 26);
+    this.spawnShockwave(t.rig.worldPos, 24, this.colorRingOrange, 0.42);
+    this.spawnDebris(t.rig.worldPos, 8, 1.4);
+    this.audio.playExplosion(true);
+    this.triggerShake(0.2, 0.55);
+    if (this.lockTargetId === t.id) {
+      this.lockTargetId = null;
+      this.lockProgress = 0;
+    }
+  }
+
+  private updateCityTurrets(dt: number): void {
+    if (this.stageId !== 'city') return;
+    for (const t of this.cityTurrets) {
+      if (!t.alive) continue;
+      if (t.hitFlash > 0) {
+        t.hitFlash = Math.max(0, t.hitFlash - dt);
+        t.rig.baseMat.emissive.copy(this.colorWhite);
+        t.rig.baseMat.emissiveIntensity = 0.95;
+      } else {
+        t.rig.baseMat.emissive.setHex(0x162418);
+        t.rig.baseMat.emissiveIntensity = 0.35;
+      }
+
+      const toPlayerX = this.playerPos.x - t.rig.worldPos.x;
+      const toPlayerY = this.playerPos.y - t.rig.worldPos.y;
+      const toPlayerZ = this.playerPos.z - t.rig.worldPos.z;
+      const dist = Math.hypot(toPlayerX, toPlayerY, toPlayerZ);
+
+      // Rotate turret head (yaw) and barrels (pitch) smoothly toward player
+      const horiz = Math.max(0.001, Math.hypot(toPlayerX, toPlayerZ));
+      t.rig.head.rotation.y = Math.atan2(-toPlayerX, -toPlayerZ);
+      const targetPitch = Math.max(-0.18, Math.min(1.15, Math.atan2(toPlayerY, horiz)));
+      t.rig.barrel.rotation.x = targetPitch;
+
+      // Fire twin green AA plasma bolts when player is in range
+      t.fireCooldown -= dt;
+      if (t.fireCooldown <= 0 && dist < 360 && dist > 26) {
+        t.fireCooldown = 1.65 + Math.random() * 1.1;
+        for (const side of [-2.1, 2.1]) {
+          const bolt = this.lasers.find((l) => !l.active);
+          if (!bolt) break;
+          bolt.active = true;
+          bolt.fromPlayer = false;
+          const yaw = t.rig.head.rotation.y;
+          bolt.pos.set(
+            t.rig.worldPos.x + Math.cos(yaw) * side,
+            t.rig.worldPos.y + 1.2,
+            t.rig.worldPos.z - Math.sin(yaw) * side,
+          );
+          this.tmpVecC
+            .copy(this.playerPos)
+            .addScaledVector(this.playerVel, 0.22)
+            .add(
+              this.tmpVecB.set(
+                (Math.random() - 0.5) * 14,
+                (Math.random() - 0.5) * 12,
+                (Math.random() - 0.5) * 14,
+              ),
+            );
+          bolt.vel.subVectors(this.tmpVecC, bolt.pos).normalize().multiplyScalar(LASER_SPEED_ENEMY * 1.08);
+          bolt.life = 2.4;
+          bolt.damage = 10;
+        }
+      }
+    }
+  }
+
+  private pointHitsCityObstacle(p: THREE.Vector3): boolean {
+    if (p.y <= CITY_GROUND_Y) return true;
+    for (const box of this.space.cityEnv.colliders) {
+      if (
+        p.x >= box.minX &&
+        p.x <= box.maxX &&
+        p.y >= box.minY &&
+        p.y <= box.maxY &&
+        p.z >= box.minZ &&
+        p.z <= box.maxZ
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private updateLasers(dt: number): void {
     for (const l of this.lasers) {
       if (!l.active) continue;
@@ -1768,6 +2137,11 @@ export class Simulation {
         continue;
       }
       if (this.stageId === 'desert' && l.pos.y <= getDesertHeight(l.pos.x, l.pos.z)) {
+        this.spawnExplosion(l.pos, 0.45, 4);
+        l.active = false;
+        continue;
+      }
+      if (this.stageId === 'city' && this.pointHitsCityObstacle(l.pos)) {
         this.spawnExplosion(l.pos, 0.45, 4);
         l.active = false;
         continue;
@@ -1785,6 +2159,22 @@ export class Simulation {
             this.spawnExplosion(l.pos, 0.55, 6);
             hit = true;
             break;
+          }
+        }
+        if (!hit && this.stageId === 'city') {
+          for (const t of this.cityTurrets) {
+            if (!t.alive) continue;
+            if (l.pos.distanceTo(t.rig.worldPos) < 9.5) {
+              t.hp -= l.damage;
+              t.hitFlash = 0.14;
+              l.active = false;
+              this.hitMarkerTimer = 0.16;
+              this.audio.playHit();
+              this.spawnExplosion(l.pos, 0.65, 6);
+              if (t.hp <= 0) this.destroyCityTurret(t);
+              hit = true;
+              break;
+            }
           }
         }
         if (!hit && this.bossStage !== 'NONE') {
@@ -1845,6 +2235,11 @@ export class Simulation {
       }
 
       m.pos.addScaledVector(m.vel, dt);
+      if (this.stageId === 'city' && this.pointHitsCityObstacle(m.pos)) {
+        this.spawnExplosion(m.pos, 1.1, 14);
+        m.active = false;
+        continue;
+      }
 
       // Emit pixel smoke trail
       m.smokeTimer -= dt;
@@ -1866,6 +2261,24 @@ export class Simulation {
             this.triggerShake(0.22, 0.7);
             hit = true;
             break;
+          }
+        }
+        if (!hit && this.stageId === 'city') {
+          for (const t of this.cityTurrets) {
+            if (!t.alive) continue;
+            if (m.pos.distanceTo(t.rig.worldPos) < 12.5) {
+              t.hp -= 80;
+              t.hitFlash = 0.18;
+              m.active = false;
+              this.hitMarkerTimer = 0.25;
+              this.spawnExplosion(m.pos, 1.6, 22);
+              this.spawnShockwave(m.pos, 18, this.colorRingOrange, 0.35);
+              this.audio.playExplosion(true);
+              this.triggerShake(0.22, 0.65);
+              if (t.hp <= 0) this.destroyCityTurret(t);
+              hit = true;
+              break;
+            }
           }
         }
         if (!hit && this.bossStage !== 'NONE') {
@@ -2593,6 +3006,12 @@ export class Simulation {
       if (!this.isPartTargetable(p)) continue;
       p.mesh.getWorldPosition(this.tmpVecA);
       pushTarget(p.id, this.tmpVecA.clone(), null, p.hp / p.maxHp, p.kind, p.label);
+    }
+    if (this.stageId === 'city') {
+      for (const t of this.cityTurrets) {
+        if (!t.alive) continue;
+        pushTarget(t.id, t.rig.worldPos, null, t.hp / t.maxHp, 'turret', 'AA TURRET');
+      }
     }
   }
 
