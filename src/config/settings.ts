@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   fov: 68,
   dust: true,
   fog: true,
+  shadows: true,
   sensitivity: 1.0,
   invertY: false,
   autoChaseOnRoll: false,
@@ -52,6 +53,7 @@ export function loadSettings(): GameSettings {
           : DEFAULT_SETTINGS.fov,
       dust: typeof parsed.dust === 'boolean' ? parsed.dust : DEFAULT_SETTINGS.dust,
       fog: typeof parsed.fog === 'boolean' ? parsed.fog : DEFAULT_SETTINGS.fog,
+      shadows: typeof parsed.shadows === 'boolean' ? parsed.shadows : DEFAULT_SETTINGS.shadows,
       sensitivity:
         typeof parsed.sensitivity === 'number'
           ? Math.max(0.4, Math.min(2.0, parsed.sensitivity))

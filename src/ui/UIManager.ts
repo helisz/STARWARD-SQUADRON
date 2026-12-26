@@ -919,6 +919,12 @@ export class UIManager {
               ${s.fog ? 'ON' : 'OFF'}
             </button>
           </div>
+          <div class="setting-row">
+            <span>SHADOWS</span>
+            <button type="button" class="toggle-btn ${s.shadows ? 'on' : ''}" data-toggle="shadows">
+              ${s.shadows ? 'ON' : 'OFF'}
+            </button>
+          </div>
           <label class="setting-row">
             <span>SENSITIVITY (${s.sensitivity.toFixed(1)})</span>
             <input type="range" min="40" max="200" value="${Math.round(s.sensitivity * 100)}" data-key="sensitivity" />
@@ -1012,6 +1018,7 @@ export class UIManager {
         if (key === 'dither') this.settings.dither = !this.settings.dither;
         if (key === 'dust') this.settings.dust = !this.settings.dust;
         if (key === 'fog') this.settings.fog = !this.settings.fog;
+        if (key === 'shadows') this.settings.shadows = !this.settings.shadows;
         if (key === 'invertY') this.settings.invertY = !this.settings.invertY;
         if (key === 'inputMode') {
           this.settings.inputMode = this.settings.inputMode === 'touch' ? 'gamepad' : 'touch';

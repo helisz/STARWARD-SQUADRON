@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyHeightFog, createNormalMapFromHeight } from './AtmosphereShaders';
 
 export const CITY_ARENA_X = 920;
 export const CITY_ARENA_Z = 920;
@@ -92,8 +93,13 @@ function createDuskSkyTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** Generate an emissive brutalist sci-fi skyscraper facade texture with warm/cool lit windows. */
-function createBuildingTextures(): { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture } {
+/** Generate an emissive brutalist sci-fi skyscraper facade PBR set (albedo + emissive + roughness + normal). */
+function createBuildingTextures(): {
+  map: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+} {
   const w = 256;
   const h = 512;
   const diffCanvas = document.createElement('canvas');
@@ -106,15 +112,24 @@ function createBuildingTextures(): { map: THREE.CanvasTexture; emissiveMap: THRE
   emCanvas.height = h;
   const eCtx = emCanvas.getContext('2d')!;
 
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = w;
+  roughCanvas.height = h;
+  const rCtx = roughCanvas.getContext('2d')!;
+
   dCtx.fillStyle = '#5a525c';
   dCtx.fillRect(0, 0, w, h);
   eCtx.fillStyle = '#000000';
   eCtx.fillRect(0, 0, w, h);
+  rCtx.fillStyle = '#c8c8c8'; // Matte armored concrete/durasteel (~0.78 roughness)
+  rCtx.fillRect(0, 0, w, h);
 
-  // Vertical structural ribs & panel seams
+  // Vertical structural ribs & panel seams + subtle vertical weathering streaks
   for (let x = 0; x < w; x += 32) {
     dCtx.fillStyle = x % 64 === 0 ? '#3e3842' : '#6c636e';
     dCtx.fillRect(x, 0, 5, h);
+    rCtx.fillStyle = '#909090'; // Smoother metallic structural ribs
+    rCtx.fillRect(x, 0, 5, h);
   }
   for (let y = 0; y < h; y += 32) {
     dCtx.fillStyle = '#3b353e';
@@ -133,6 +148,9 @@ function createBuildingTextures(): { map: THREE.CanvasTexture; emissiveMap: THRE
     for (let col = 0; col < 16; col += 1) {
       const wx = col * 16 + 4;
       if (col % 4 === 0) continue;
+      // Glass windows are glossy (roughness ~0.18) so they catch sunset reflections!
+      rCtx.fillStyle = '#2e2e2e';
+      rCtx.fillRect(wx, wy, 9, 5);
       const r = rand();
       if (r < 0.44) {
         const warm = r < 0.35;
@@ -160,7 +178,25 @@ function createBuildingTextures(): { map: THREE.CanvasTexture; emissiveMap: THRE
   emissiveMap.repeat.set(2, 4);
   emissiveMap.colorSpace = THREE.SRGBColorSpace;
 
-  return { map, emissiveMap };
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(2, 4);
+
+  const normalMap = createNormalMapFromHeight(
+    256,
+    (x, y) => {
+      const rib = x % 32 < 5 ? 0.85 : 0.45;
+      const ledge = y % 32 < 4 ? 0.9 : 0.45;
+      const inWin = y % 10 >= 4 && y % 10 < 9 && x % 16 >= 4 && x % 16 < 13 && (x % 64) >= 16;
+      return inWin ? 0.1 : Math.max(rib, ledge);
+    },
+    3.5,
+    2,
+    4,
+  );
+
+  return { map, emissiveMap, roughnessMap, normalMap };
 }
 
 /**
@@ -367,21 +403,75 @@ export function buildCityEnvironment(): CityEnvironment {
   sunHalo.position.copy(sunPos);
   group.add(sunHalo);
 
-  // 2. Clearly visible illuminated city ground deck (diffuse + emissive grid & plazas)
-  const { map: groundMap, emissiveMap: groundEmissive } = createCityGroundTextures();
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(5800, 5800),
-    new THREE.MeshStandardMaterial({
-      map: groundMap,
-      emissive: new THREE.Color(0xffcfa0),
-      emissiveMap: groundEmissive,
-      emissiveIntensity: 1.15,
-      roughness: 0.78,
-      metalness: 0.12,
+  const cityFogOpts = {
+    color: 0x5c3448,
+    sunColor: 0xff9d54,
+    sunDir: sunPos,
+    density: 0.00052,
+    baseY: CITY_GROUND_Y,
+    falloff: 0.0075,
+  };
+
+  // Dramatic sunset-lit dusk cloud canopy high above the skyline (matching reference mood)
+  const cloudCanvas = document.createElement('canvas');
+  cloudCanvas.width = 512;
+  cloudCanvas.height = 512;
+  const cCtx = cloudCanvas.getContext('2d')!;
+  cCtx.clearRect(0, 0, 512, 512);
+  for (let i = 0; i < 42; i += 1) {
+    const cx = ((i * 173 + 64) % 440) + 36;
+    const cy = ((i * 127 + 40) % 440) + 36;
+    const r = 46 + (i % 5) * 22;
+    const cg = cCtx.createRadialGradient(cx, cy, 6, cx, cy, r);
+    if (i % 3 === 0) {
+      cg.addColorStop(0, 'rgba(255, 168, 92, 0.42)');
+      cg.addColorStop(0.55, 'rgba(180, 78, 76, 0.24)');
+      cg.addColorStop(1, 'rgba(92, 42, 68, 0)');
+    } else {
+      cg.addColorStop(0, 'rgba(98, 48, 78, 0.45)');
+      cg.addColorStop(0.6, 'rgba(58, 30, 58, 0.22)');
+      cg.addColorStop(1, 'rgba(38, 22, 46, 0)');
+    }
+    cCtx.fillStyle = cg;
+    cCtx.beginPath();
+    cCtx.arc(cx, cy, r, 0, Math.PI * 2);
+    cCtx.fill();
+  }
+  const cloudTex = new THREE.CanvasTexture(cloudCanvas);
+  cloudTex.wrapS = THREE.RepeatWrapping;
+  cloudTex.wrapT = THREE.RepeatWrapping;
+  cloudTex.repeat.set(3, 3);
+  cloudTex.colorSpace = THREE.SRGBColorSpace;
+  const cloudLayer = new THREE.Mesh(
+    new THREE.PlaneGeometry(6400, 6400),
+    new THREE.MeshBasicMaterial({
+      map: cloudTex,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
     }),
   );
+  cloudLayer.rotation.x = Math.PI / 2;
+  cloudLayer.position.y = 620;
+  group.add(cloudLayer);
+
+  // 2. Clearly visible illuminated city ground deck (diffuse + emissive grid & plazas + shadows)
+  const { map: groundMap, emissiveMap: groundEmissive } = createCityGroundTextures();
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: groundMap,
+    emissive: new THREE.Color(0xffcfa0),
+    emissiveMap: groundEmissive,
+    emissiveIntensity: 1.15,
+    roughness: 0.78,
+    metalness: 0.12,
+  });
+  applyHeightFog(groundMat, cityFogOpts);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(5800, 5800), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = CITY_GROUND_Y;
+  ground.receiveShadow = true;
   group.add(ground);
 
   // 3. Elevated luminous highway viaducts along the main city avenues
@@ -393,6 +483,7 @@ export function buildCityEnvironment(): CityEnvironment {
     roughness: 0.7,
     metalness: 0.3,
   });
+  applyHeightFog(roadMat, cityFogOpts);
   const roadGlowMat = new THREE.MeshBasicMaterial({ color: 0xffc066 });
   const hwyLen = 2200;
   for (const laneIdx of [-2, 0, 2]) {
@@ -400,31 +491,44 @@ export function buildCityEnvironment(): CityEnvironment {
     // Z-axis highway
     const hZ = new THREE.Mesh(new THREE.BoxGeometry(22, 2.2, hwyLen), roadMat);
     hZ.position.set(offset, CITY_GROUND_Y + 6, 0);
+    hZ.receiveShadow = true;
     const sZ = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.4, hwyLen), roadGlowMat);
     sZ.position.set(offset, CITY_GROUND_Y + 6.2, 0);
     // X-axis highway (slightly higher so viaducts cleanly overpass each other)
     const hX = new THREE.Mesh(new THREE.BoxGeometry(hwyLen, 2.2, 22), roadMat);
     hX.position.set(0, CITY_GROUND_Y + 14, offset);
+    hX.receiveShadow = true;
     const sX = new THREE.Mesh(new THREE.BoxGeometry(hwyLen, 2.4, 1.4), roadGlowMat);
     sX.position.set(0, CITY_GROUND_Y + 14.2, offset);
     group.add(hZ, sZ, hX, sX);
   }
 
-  // 4. Five distinct Star Wars / Coruscant building archetypes with dramatic height contrast
-  const { map: bMap, emissiveMap: bEmissive } = createBuildingTextures();
+  // 4. Five distinct Star Wars / Coruscant building archetypes with PBR roughness/normal + dusk height fog
+  const {
+    map: bMap,
+    emissiveMap: bEmissive,
+    roughnessMap: bRough,
+    normalMap: bNormal,
+  } = createBuildingTextures();
   const buildingMat = new THREE.MeshStandardMaterial({
     map: bMap,
     emissive: new THREE.Color(0xffcf94),
     emissiveMap: bEmissive,
-    emissiveIntensity: 1.0,
-    roughness: 0.6,
-    metalness: 0.34,
+    emissiveIntensity: 1.05,
+    roughnessMap: bRough,
+    roughness: 1.0,
+    normalMap: bNormal,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    metalness: 0.38,
+    envMapIntensity: 1.35,
   });
+  applyHeightFog(buildingMat, cityFogOpts);
   const trimMat = new THREE.MeshStandardMaterial({
     color: 0x423c4a,
     roughness: 0.48,
     metalness: 0.65,
   });
+  applyHeightFog(trimMat, cityFogOpts);
   const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b3b });
   const padRingMat = new THREE.MeshBasicMaterial({ color: 0x48e5ff, side: THREE.DoubleSide });
   const ringDeckMat = new THREE.MeshBasicMaterial({ color: 0xffc86b });
@@ -786,6 +890,8 @@ export function buildCityEnvironment(): CityEnvironment {
   // Instanced Boxes
   if (boxInstances.length > 0) {
     const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), buildingMat, boxInstances.length);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     boxInstances.forEach((b, i) => {
       dummy.position.set(b.x, b.y, b.z);
       dummy.rotation.set(0, 0, 0);
@@ -804,6 +910,8 @@ export function buildCityEnvironment(): CityEnvironment {
     const zigGeo = new THREE.CylinderGeometry(0.42, 0.72, 1, 4);
     zigGeo.rotateY(Math.PI / 4);
     const mesh = new THREE.InstancedMesh(zigGeo, buildingMat, zigInstances.length);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     zigInstances.forEach((b, i) => {
       dummy.position.set(b.x, b.y, b.z);
       dummy.rotation.set(0, 0, 0);
@@ -821,6 +929,8 @@ export function buildCityEnvironment(): CityEnvironment {
   if (cylInstances.length > 0) {
     const cylGeo = new THREE.CylinderGeometry(0.48, 0.54, 1, 10);
     const mesh = new THREE.InstancedMesh(cylGeo, buildingMat, cylInstances.length);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     cylInstances.forEach((b, i) => {
       dummy.position.set(b.x, b.y, b.z);
       dummy.rotation.set(0, 0, 0);
@@ -868,6 +978,7 @@ export function buildCityEnvironment(): CityEnvironment {
     roughness: 0.55,
     metalness: 0.55,
   });
+  applyHeightFog(bridgeMat, cityFogOpts);
   const bridgeLightMat = new THREE.MeshBasicMaterial({ color: 0xffd788 });
 
   let bridgeCount = 0;

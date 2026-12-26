@@ -29,6 +29,7 @@ const space = new SpaceScene();
 space.initEnvironment(pipeline.renderer);
 space.setDustVisible(settings.dust);
 space.setFogEnabled(settings.fog);
+space.setShadowsEnabled(settings.shadows);
 const hud = new HudRenderer(hudCanvas);
 const sunProjVec = new THREE.Vector3();
 
@@ -121,6 +122,7 @@ function applySettings(next: GameSettings, skipSettingsRender = false): void {
   pipeline.setTier(settings.resolution, window.innerWidth, window.innerHeight);
   space.setDustVisible(settings.dust);
   space.setFogEnabled(settings.fog);
+  space.setShadowsEnabled(settings.shadows);
   sim.updateSettings(settings);
   ui.updateSettings(settings, skipSettingsRender);
 }

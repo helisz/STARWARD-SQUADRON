@@ -202,6 +202,8 @@ export class PixelPipeline {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.target = this.createSceneTarget(this.renderWidth, this.renderHeight);
     const bw = Math.max(120, Math.floor(this.renderWidth / 4));

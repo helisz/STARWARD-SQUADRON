@@ -294,6 +294,8 @@ export class Simulation {
   private camLagBoost = 0;
   private camLagSpeed = 0;
   private camBuffetTime = 0;
+  private cockpitPanelTimer = 0;
+  private sandDustTimer = 0;
   private cityTurrets: {
     id: number;
     rig: CityTurretRig;
@@ -1564,10 +1566,22 @@ export class Simulation {
     const speedNorm = Math.max(0, Math.min(1, (this.speed - 30) / 90));
     this.camLagSpeed += (speedNorm - this.camLagSpeed) * boostEase;
     this.updateCamera(dt);
+    this.space.updateSunShadow(this.playerPos, this.viewBlend < 0.45);
     this.space.updateDust(this.playerPos, this.speed / 120);
     if (this.stageId === 'desert') {
       const yaw = new THREE.Euler().setFromQuaternion(this.playerQuat, 'YXZ').y;
       this.space.updateDesertShadow(this.playerPos, yaw);
+      // Low-altitude desert sand kick-up dust plume beneath the fighter
+      const gy = getDesertHeight(this.playerPos.x, this.playerPos.z);
+      const agl = this.playerPos.y - gy;
+      if (agl < 26 && this.speed > 35) {
+        this.sandDustTimer -= dt;
+        if (this.sandDustTimer <= 0) {
+          this.sandDustTimer = 0.055;
+          this.tmpVecA.set(this.playerPos.x + (Math.random() - 0.5) * 4, gy + 1.2, this.playerPos.z + (Math.random() - 0.5) * 4);
+          this.spawnSmoke(this.tmpVecA, 1.35 + (1 - agl / 26) * 0.9);
+        }
+      }
     } else if (this.stageId === 'city') {
       this.space.updateCity(dt);
     }
@@ -1578,7 +1592,12 @@ export class Simulation {
     this.hudSnapshot.stageId = this.stageId;
     this.hudSnapshot.boundaryWarning = this.boundaryWarning;
     if (this.viewBlend < 0.55) {
-      this.space.playerRig.cockpitPanel.update(this.hudSnapshot);
+      // Throttle 1P cockpit 2D canvas GPU texture uploads to 20Hz for rock-solid 1P mobile performance
+      this.cockpitPanelTimer -= dt;
+      if (this.cockpitPanelTimer <= 0) {
+        this.cockpitPanelTimer = 0.05;
+        this.space.playerRig.cockpitPanel.update(this.hudSnapshot);
+      }
     }
 
     this.audio.updateEngine(true, this.throttle, this.boostActive);

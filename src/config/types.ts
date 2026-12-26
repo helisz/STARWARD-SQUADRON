@@ -80,6 +80,7 @@ export interface GameSettings {
   fov: number; // 50..100 (default 68)
   dust: boolean;
   fog: boolean;
+  shadows: boolean;
   sensitivity: number; // 0.4..2.0
   invertY: boolean;
   autoChaseOnRoll: boolean;

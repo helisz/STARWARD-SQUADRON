@@ -82,7 +82,11 @@ export class SpaceScene {
   private readonly tmpPos = new THREE.Vector3();
   private readonly dustPositions: THREE.Vector3[] = [];
   private readonly dummyEuler = new THREE.Euler();
-  private envTarget: THREE.WebGLRenderTarget | null = null;
+  private readonly sunDirNorm = new THREE.Vector3();
+  private shadowsEnabled = true;
+  private envSpace: THREE.WebGLRenderTarget | null = null;
+  private envDesert: THREE.WebGLRenderTarget | null = null;
+  private envCity: THREE.WebGLRenderTarget | null = null;
 
   constructor() {
     this.scene = new THREE.Scene();
@@ -275,7 +279,18 @@ export class SpaceScene {
 
     this.keyLight = new THREE.DirectionalLight(0xfff0c4, 3.45);
     this.keyLight.position.copy(sunCore.position);
+    this.keyLight.castShadow = false;
+    this.keyLight.shadow.mapSize.set(1024, 1024);
+    this.keyLight.shadow.camera.near = 10;
+    this.keyLight.shadow.camera.far = 680;
+    this.keyLight.shadow.camera.left = -130;
+    this.keyLight.shadow.camera.right = 130;
+    this.keyLight.shadow.camera.top = 130;
+    this.keyLight.shadow.camera.bottom = -130;
+    this.keyLight.shadow.bias = -0.00075;
+    this.keyLight.shadow.normalBias = 0.42;
     this.scene.add(this.keyLight);
+    this.scene.add(this.keyLight.target);
 
     // Subtle cool-blue cosmic bounce light from the ringed planet / nebula side
     this.rimLight = new THREE.DirectionalLight(0x5ebfff, 0.68);
@@ -491,6 +506,11 @@ export class SpaceScene {
           this.playerRig.thrusterFlames.length = 0;
           this.playerRig.thrusterCores.length = 0;
 
+          model.traverse((node) => {
+            if ((node as THREE.Mesh).isMesh) {
+              node.castShadow = true;
+            }
+          });
           this.playerRig.hullGroup.add(model);
 
           // Exact vertex-measured 4 engine nozzle centers & openings (radius ~0.175)
@@ -706,39 +726,120 @@ export class SpaceScene {
   }
 
   /**
-   * Bakes a procedural deep-space PMREM reflection environment so PBR metals gleam
-   * realistically with golden starlight above/right and cool blue planet bounce opposite.
+   * Bakes 3 distinct procedural PMREM reflection environments (Space, Daylight Desert, Dusk City)
+   * once at boot so PBR metals, weathered armor, and glass reflect authentic stage lighting at zero per-frame cost.
    */
   public initEnvironment(renderer: THREE.WebGLRenderer): void {
     const pmrem = new THREE.PMREMGenerator(renderer);
     pmrem.compileEquirectangularShader();
-    const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color(0x0b162e);
 
+    // 1. Deep Space IBL
+    const spaceEnv = new THREE.Scene();
+    spaceEnv.background = new THREE.Color(0x0b162e);
     const sunOrb = new THREE.Mesh(
       new THREE.SphereGeometry(2.8, 12, 8),
       new THREE.MeshBasicMaterial({ color: 0xffe9b5 }),
     );
     sunOrb.position.set(14, 8, -18);
-    envScene.add(sunOrb);
-
+    spaceEnv.add(sunOrb);
     const planetOrb = new THREE.Mesh(
       new THREE.SphereGeometry(5.5, 12, 8),
       new THREE.MeshBasicMaterial({ color: 0x6ea6e0 }),
     );
     planetOrb.position.set(-14, 4, -18);
-    envScene.add(planetOrb);
-
+    spaceEnv.add(planetOrb);
     const rimBand = new THREE.Mesh(
       new THREE.BoxGeometry(36, 4, 2),
       new THREE.MeshBasicMaterial({ color: 0x2a4575 }),
     );
     rimBand.position.set(0, -10, 12);
-    envScene.add(rimBand);
+    spaceEnv.add(rimBand);
+    this.envSpace = pmrem.fromScene(spaceEnv, 0.04);
 
-    this.envTarget = pmrem.fromScene(envScene, 0.04);
-    this.scene.environment = this.envTarget.texture;
+    // 2. Twin-Sun Daylight Desert IBL (warm sky zenith + blazing twin suns + bright ochre sand bounce)
+    const desertEnv = new THREE.Scene();
+    desertEnv.background = new THREE.Color(0xc8b294);
+    const desertSkyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(24, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0x9ab8d4, side: THREE.BackSide }),
+    );
+    desertEnv.add(desertSkyDome);
+    const desertFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(60, 60),
+      new THREE.MeshBasicMaterial({ color: 0xd9a86c, side: THREE.DoubleSide }),
+    );
+    desertFloor.rotation.x = -Math.PI / 2;
+    desertFloor.position.y = -6;
+    desertEnv.add(desertFloor);
+    const dSunA = new THREE.Mesh(
+      new THREE.SphereGeometry(3.4, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfff8dc }),
+    );
+    dSunA.position.set(-13, 9, -18);
+    const dSunB = new THREE.Mesh(
+      new THREE.SphereGeometry(2.2, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffe2a8 }),
+    );
+    dSunB.position.set(-9, 5, -19);
+    desertEnv.add(dSunA, dSunB);
+    this.envDesert = pmrem.fromScene(desertEnv, 0.04);
+
+    // 3. Dusk Coruscant Megacity IBL (violet twilight zenith + burning sunset horizon + warm city lights bounce)
+    const cityEnv = new THREE.Scene();
+    cityEnv.background = new THREE.Color(0x4c2d42);
+    const citySunset = new THREE.Mesh(
+      new THREE.BoxGeometry(44, 12, 2),
+      new THREE.MeshBasicMaterial({ color: 0xff9b4a }),
+    );
+    citySunset.position.set(10, 3, -20);
+    cityEnv.add(citySunset);
+    const cityFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(60, 60),
+      new THREE.MeshBasicMaterial({ color: 0x7c4832, side: THREE.DoubleSide }),
+    );
+    cityFloor.rotation.x = -Math.PI / 2;
+    cityFloor.position.y = -6;
+    cityEnv.add(cityFloor);
+    const cityNeon = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 5, 2),
+      new THREE.MeshBasicMaterial({ color: 0x48c8ff }),
+    );
+    cityNeon.position.set(-16, 1, 14);
+    cityEnv.add(cityNeon);
+    this.envCity = pmrem.fromScene(cityEnv, 0.04);
+
+    this.scene.environment = this.envSpace.texture;
     pmrem.dispose();
+  }
+
+  public setShadowsEnabled(enabled: boolean): void {
+    this.shadowsEnabled = enabled;
+    this.keyLight.castShadow = enabled && this.theme !== 'space';
+  }
+
+  /**
+   * Moves the directional sun shadow frustum smoothly with the player in Desert/City stages,
+   * snapping to shadow texel increments to prevent edge shimmer and keeping 1P cockpit fast.
+   */
+  public updateSunShadow(focusPos: THREE.Vector3, isCockpitView: boolean): void {
+    const active = this.shadowsEnabled && this.theme !== 'space';
+    this.keyLight.castShadow = active;
+    if (!active) return;
+
+    // In 1P view the 3P hull is invisible — keep its shadow casting off for extra mobile headroom
+    this.playerRig.hullGroup.visible = !isCockpitView;
+
+    this.sunDirNorm.copy(this.sunPos).normalize();
+    const texelSize = (130 * 2) / 1024;
+    const snapX = Math.round(focusPos.x / texelSize) * texelSize;
+    const snapY = Math.round(focusPos.y / texelSize) * texelSize;
+    const snapZ = Math.round(focusPos.z / texelSize) * texelSize;
+
+    this.keyLight.target.position.set(snapX, snapY, snapZ);
+    this.keyLight.position
+      .set(snapX, snapY, snapZ)
+      .addScaledVector(this.sunDirNorm, 260);
+    this.keyLight.target.updateMatrixWorld();
   }
 
   public setDustVisible(visible: boolean): void {
@@ -768,34 +869,38 @@ export class SpaceScene {
     this.desertEnv.group.visible = isDesert;
     this.cityEnv.group.visible = isCity;
     this.dustMesh.visible = isSpace && this.dustEnabled;
+    this.keyLight.castShadow = this.shadowsEnabled && !isSpace;
 
     if (this.scene.fog !== null) {
       this.scene.fog = isDesert ? this.desertFogRef : isCity ? this.cityFogRef : this.fogRef;
     }
 
     if (isDesert) {
+      if (this.envDesert) this.scene.environment = this.envDesert.texture;
       this.sunPos.copy(this.desertEnv.sunPos);
       this.hemiLight.color.setHex(0xa8cbe8);
       this.hemiLight.groundColor.setHex(0xc99862);
-      this.hemiLight.intensity = 1.15;
-      this.keyLight.color.setHex(0xffebc2);
+      this.hemiLight.intensity = 1.1;
+      this.keyLight.color.setHex(0xffe9ba);
       this.keyLight.position.copy(this.desertEnv.sunPos);
-      this.keyLight.intensity = 2.65;
+      this.keyLight.intensity = 2.85;
       this.rimLight.color.setHex(0xf2ba84);
       this.rimLight.position.set(1600, 320, 1400);
-      this.rimLight.intensity = 0.55;
+      this.rimLight.intensity = 0.52;
     } else if (isCity) {
+      if (this.envCity) this.scene.environment = this.envCity.texture;
       this.sunPos.copy(this.cityEnv.sunPos);
       this.hemiLight.color.setHex(0x88649e);
-      this.hemiLight.groundColor.setHex(0x523128);
-      this.hemiLight.intensity = 1.05;
-      this.keyLight.color.setHex(0xffa663);
+      this.hemiLight.groundColor.setHex(0x5a3428);
+      this.hemiLight.intensity = 1.0;
+      this.keyLight.color.setHex(0xffa058);
       this.keyLight.position.copy(this.cityEnv.sunPos);
-      this.keyLight.intensity = 2.85;
+      this.keyLight.intensity = 3.1;
       this.rimLight.color.setHex(0x52c8ff);
       this.rimLight.position.set(-1400, 280, 1200);
-      this.rimLight.intensity = 0.65;
+      this.rimLight.intensity = 0.68;
     } else {
+      if (this.envSpace) this.scene.environment = this.envSpace.texture;
       this.sunPos.copy(this.spaceSunPos);
       this.hemiLight.color.setHex(0x9bb8eb);
       this.hemiLight.groundColor.setHex(0x261d40);
@@ -806,6 +911,8 @@ export class SpaceScene {
       this.rimLight.color.setHex(0x5ebfff);
       this.rimLight.position.set(-1610, 508, -2520);
       this.rimLight.intensity = 0.68;
+      this.keyLight.target.position.set(0, 0, 0);
+      this.keyLight.target.updateMatrixWorld();
     }
   }
 
@@ -870,6 +977,9 @@ export class SpaceScene {
     let rig = this.enemyRigs.get(id);
     if (!rig) {
       rig = createEnemyMesh(kind, this.textures);
+      rig.group.traverse((n) => {
+        if ((n as THREE.Mesh).isMesh) n.castShadow = true;
+      });
       this.enemyRigs.set(id, rig);
       this.scene.add(rig.group);
     }

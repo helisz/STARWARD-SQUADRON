@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyHeightFog, createNormalMapFromHeight } from './AtmosphereShaders';
 
 export const DESERT_ARENA_X = 920;
 export const DESERT_ARENA_Z = 920;
@@ -252,24 +253,64 @@ export function buildDesertEnvironment(): DesertEnvironment {
   geo.computeVertexNormals();
 
   const sandTex = createDesertSandTexture();
-  const terrain = new THREE.Mesh(
-    geo,
-    new THREE.MeshStandardMaterial({
-      map: sandTex,
-      vertexColors: true,
-      roughness: 0.96,
-      metalness: 0.0,
-    }),
+  const sandNormal = createNormalMapFromHeight(
+    256,
+    (x, y) => {
+      const u = (x / 256) * Math.PI * 2;
+      const v = (y / 256) * Math.PI * 2;
+      return (
+        Math.sin(v * 20 + Math.sin(u * 2) * 1.4) * 0.5 +
+        Math.sin(v * 40 + u * 3) * 0.22
+      );
+    },
+    2.6,
+    56,
+    56,
   );
+  const desertFogOpts = {
+    color: 0xe0bd8e,
+    sunColor: 0xffe6b0,
+    sunDir: sunPos,
+    density: 0.00046,
+    baseY: -28,
+    falloff: 0.011,
+  };
+  const terrainMat = new THREE.MeshStandardMaterial({
+    map: sandTex,
+    normalMap: sandNormal,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    vertexColors: true,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  applyHeightFog(terrainMat, desertFogOpts);
+  const terrain = new THREE.Mesh(geo, terrainMat);
+  terrain.receiveShadow = true;
   group.add(terrain);
 
   // 4. Canyon cliffs & rocky mesas ringing the wide combat basin
   const rockTex = createSandstoneTexture();
+  const rockNormal = createNormalMapFromHeight(
+    256,
+    (x, y) => {
+      const u = (x / 256) * Math.PI * 2;
+      const v = (y / 256) * Math.PI * 2;
+      const strata = Math.sin(v * 14 + Math.sin(u * 3) * 0.8) * 0.65;
+      const crack = Math.cos(u * 9 + Math.sin(v * 5) * 1.2) * 0.35;
+      return strata + crack;
+    },
+    3.2,
+    2,
+    2,
+  );
   const rockMat = new THREE.MeshStandardMaterial({
     map: rockTex,
-    roughness: 0.92,
-    metalness: 0.04,
+    normalMap: rockNormal,
+    normalScale: new THREE.Vector2(1.4, 1.4),
+    roughness: 0.88,
+    metalness: 0.05,
   });
+  applyHeightFog(rockMat, desertFogOpts);
 
   const cliffGeo = new THREE.DodecahedronGeometry(1, 1);
   const cp = cliffGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -308,6 +349,8 @@ export function buildDesertEnvironment(): DesertEnvironment {
   ];
 
   const cliffMesh = new THREE.InstancedMesh(cliffGeo, rockMat, cliffPlacements.length);
+  cliffMesh.castShadow = true;
+  cliffMesh.receiveShadow = true;
   const dummy = new THREE.Object3D();
   cliffPlacements.forEach((c, idx) => {
     const gy = getDesertHeight(c.x, c.z);
@@ -333,6 +376,8 @@ export function buildDesertEnvironment(): DesertEnvironment {
     }
     archGeo.computeVertexNormals();
     const arch = new THREE.Mesh(archGeo, rockMat);
+    arch.castShadow = true;
+    arch.receiveShadow = true;
     const gy = getDesertHeight(x, z);
     arch.position.set(x, gy - 8, z);
     arch.rotation.set(0, rotY, -0.06);
@@ -345,6 +390,8 @@ export function buildDesertEnvironment(): DesertEnvironment {
   // 6. Scattered boulders + dry desert shrubs across the wide basin (InstancedMesh)
   const boulderCount = 96;
   const boulderMesh = new THREE.InstancedMesh(cliffGeo, rockMat, boulderCount);
+  boulderMesh.castShadow = true;
+  boulderMesh.receiveShadow = true;
   for (let i = 0; i < boulderCount; i += 1) {
     const angle = (i / boulderCount) * Math.PI * 2 + Math.sin(i * 3.1) * 0.3;
     const dist = 260 + ((i * 137) % 690);
@@ -395,33 +442,44 @@ export function buildDesertEnvironment(): DesertEnvironment {
   outpost.scale.setScalar(1.45);
 
   const adobeMat = new THREE.MeshStandardMaterial({
-    color: 0xb99d79,
-    roughness: 0.92,
-    metalness: 0.05,
+    color: 0xc2a37c,
+    normalMap: rockNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.9,
+    metalness: 0.06,
   });
+  applyHeightFog(adobeMat, desertFogOpts);
   const steelMat = new THREE.MeshStandardMaterial({
-    color: 0x666a6f,
-    roughness: 0.55,
-    metalness: 0.55,
+    color: 0x6c727a,
+    roughness: 0.48,
+    metalness: 0.62,
   });
+  applyHeightFog(steelMat, desertFogOpts);
 
   // Main fortified bunker block
   const mainWall = new THREE.Mesh(new THREE.BoxGeometry(58, 12, 24), adobeMat);
   mainWall.position.set(0, 5, 0);
+  mainWall.castShadow = true;
+  mainWall.receiveShadow = true;
   outpost.add(mainWall);
 
   // Side armored bastions
   const leftDome = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 10.5, 15, 12), adobeMat);
   leftDome.position.set(-22, 6.5, 2);
+  leftDome.castShadow = true;
+  leftDome.receiveShadow = true;
   outpost.add(leftDome);
   const rightDome = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 9.5, 13, 12), adobeMat);
   rightDome.position.set(22, 5.5, -2);
+  rightDome.castShadow = true;
+  rightDome.receiveShadow = true;
   outpost.add(rightDome);
 
   // Comm spire towers
   const addTower = (tx: number, tz: number, h: number) => {
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.8, h, 8), steelMat);
     mast.position.set(tx, h * 0.5, tz);
+    mast.castShadow = true;
     outpost.add(mast);
     const dish = new THREE.Mesh(new THREE.SphereGeometry(4.2, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.45), steelMat);
     dish.position.set(tx, h - 2, tz);
@@ -436,6 +494,7 @@ export function buildDesertEnvironment(): DesertEnvironment {
   for (const tx of [-12, 12]) {
     const base = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.4, 4.2, 10), steelMat);
     base.position.set(tx, 12.8, 4);
+    base.castShadow = true;
     outpost.add(base);
     const barrel = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 9.5), steelMat);
     barrel.position.set(tx, 14.5, 8.2);
