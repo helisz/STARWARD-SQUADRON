@@ -758,8 +758,8 @@ export class UIManager {
     const cardsHtml = shuffled
       .map(
         (u: UpgradeOption) => `
-          <button type="button" class="upgrade-card" data-upgrade="${u.id}" style="background: ${u.accent}">
-            <div class="upgrade-icon-wrap" style="background: ${u.accent}">${this.getUpgradeIconSvg(u.id)}</div>
+          <button type="button" class="upgrade-card" data-upgrade="${u.id}" style="border-top-color: ${u.accent}">
+            <div class="upgrade-icon-wrap">${this.getUpgradeIconSvg(u.id)}</div>
             <strong style="color: ${u.accent}">${u.title}</strong>
             <span>${u.desc}</span>
           </button>

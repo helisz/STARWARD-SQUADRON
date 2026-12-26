@@ -2005,20 +2005,39 @@ export class Simulation {
         continue;
       }
 
-      e.orbitPhase += dt * (e.kind === 'elite' ? 0.88 : e.kind === 'fighter' ? 0.65 : 0.28);
+      e.orbitPhase += dt * (e.kind === 'elite' ? 0.62 : e.kind === 'fighter' ? 0.45 : 0.22);
       e.hitFlash = Math.max(0, e.hitFlash - dt);
 
-      const targetPos = this.tmpVecA.set(
-        this.playerPos.x + Math.cos(e.orbitPhase) * e.orbitRadius,
-        this.playerPos.y + Math.sin(e.orbitPhase * 1.7) * 26,
-        this.playerPos.z + Math.sin(e.orbitPhase) * e.orbitRadius,
-      );
+      const isHard = this.settings.difficulty === 'hard';
+      let targetPos: THREE.Vector3;
+      if (isHard) {
+        // Hard difficulty: enemies actively pursue and tail-chase the player
+        targetPos = this.tmpVecA.set(
+          this.playerPos.x + Math.cos(e.orbitPhase) * e.orbitRadius,
+          this.playerPos.y + Math.sin(e.orbitPhase * 1.7) * 26,
+          this.playerPos.z + Math.sin(e.orbitPhase) * e.orbitRadius,
+        );
+      } else {
+        // Easy / Normal: enemies fly independent arena patrol / figure-8 routes
+        const patrolR =
+          this.stageId === 'space'
+            ? e.orbitRadius * 2.1
+            : e.orbitRadius * 3.4;
+        const baseY = this.stageId === 'desert' ? 125 : this.stageId === 'city' ? 155 : 0;
+        const altAmp = this.stageId === 'space' ? 58 : 46;
+        const anchorZ = this.stageId === 'space' ? -40 : 0;
+        targetPos = this.tmpVecA.set(
+          Math.cos(e.orbitPhase) * patrolR,
+          baseY + Math.sin(e.orbitPhase * 1.7) * altAmp,
+          anchorZ + Math.sin(e.orbitPhase * 0.75) * patrolR,
+        );
+      }
 
       this.tmpVecB.subVectors(targetPos, e.pos);
       const desiredSpeed = e.kind === 'elite' ? 54 : e.kind === 'fighter' ? 42 : 24;
       if (this.tmpVecB.lengthSq() > 1) {
         this.tmpVecB.normalize().multiplyScalar(desiredSpeed);
-        e.vel.lerp(this.tmpVecB, Math.min(1, dt * (e.kind === 'elite' ? 2.5 : 1.8)));
+        e.vel.lerp(this.tmpVecB, Math.min(1, dt * (isHard ? (e.kind === 'elite' ? 2.5 : 1.8) : 1.35)));
       }
       e.pos.addScaledVector(e.vel, dt);
       if (this.stageId === 'desert') {
@@ -2058,7 +2077,12 @@ export class Simulation {
         }
       }
 
-      this.tmpMatrix.lookAt(e.pos, this.playerPos, this.axisY);
+      if (isHard || e.vel.lengthSq() < 1) {
+        this.tmpMatrix.lookAt(e.pos, this.playerPos, this.axisY);
+      } else {
+        this.tmpVecC.copy(e.pos).add(e.vel);
+        this.tmpMatrix.lookAt(e.pos, this.tmpVecC, this.axisY);
+      }
       e.quat.setFromRotationMatrix(this.tmpMatrix);
 
       const rig = this.space.ensureEnemyMesh(e.id, e.kind);
