@@ -285,6 +285,15 @@ export class Simulation {
   private groundBounceCooldown = 0;
   private levelTimer = 0;
   private readonly levelTargetQuat = new THREE.Quaternion();
+  private readonly chaseCamPos = new THREE.Vector3();
+  private readonly chaseCamQuat = new THREE.Quaternion();
+  private readonly tmpQuatC = new THREE.Quaternion();
+  private camSpringInit = false;
+  private camLagYaw = 0;
+  private camLagPitch = 0;
+  private camLagBoost = 0;
+  private camLagSpeed = 0;
+  private camBuffetTime = 0;
   private cityTurrets: {
     id: number;
     rig: CityTurretRig;
@@ -561,6 +570,10 @@ export class Simulation {
     this.space.capitalShip.position.set(60, this.getStageCapitalY(this.stageId), -320);
     this.boundaryWarning = '';
     this.groundBounceCooldown = 0;
+    this.camSpringInit = false;
+    this.camLagYaw = 0;
+    this.camLagPitch = 0;
+    this.camLagBoost = 0;
     if (this.stageId === 'city') {
       this.resetCityTurrets();
     }
@@ -746,6 +759,10 @@ export class Simulation {
     this.space.capitalShip.position.set(60, this.getStageCapitalY(this.stageId), -320);
     this.boundaryWarning = '';
     this.groundBounceCooldown = 0;
+    this.camSpringInit = false;
+    this.camLagYaw = 0;
+    this.camLagPitch = 0;
+    this.camLagBoost = 0;
     if (this.stageId === 'city') {
       this.resetCityTurrets();
     }
@@ -1539,6 +1556,13 @@ export class Simulation {
     }
 
     this.syncPlayerRig(input.yaw, input.pitch);
+    const camEase = 1 - Math.exp(-6.5 * dt);
+    const boostEase = 1 - Math.exp(-5.0 * dt);
+    this.camLagYaw += (input.yaw - this.camLagYaw) * camEase;
+    this.camLagPitch += (input.pitch - this.camLagPitch) * camEase;
+    this.camLagBoost += ((this.boostActive ? 1 : 0) - this.camLagBoost) * boostEase;
+    const speedNorm = Math.max(0, Math.min(1, (this.speed - 30) / 90));
+    this.camLagSpeed += (speedNorm - this.camLagSpeed) * boostEase;
     this.updateCamera(dt);
     this.space.updateDust(this.playerPos, this.speed / 120);
     if (this.stageId === 'desert') {
@@ -2746,60 +2770,107 @@ export class Simulation {
     } else if (this.viewBlend > targetBlend) {
       this.viewBlend = Math.max(targetBlend, this.viewBlend - step);
     }
+    // Cubic smoothstep for organic 1P <-> 3P camera transition instead of rigid linear step
+    const smoothBlend = this.viewBlend * this.viewBlend * (3 - 2 * this.viewBlend);
 
-    const showCockpit = this.viewBlend < 0.45;
+    const showCockpit = smoothBlend < 0.45;
     this.space.playerRig.cockpitGroup.visible = showCockpit;
     this.space.playerRig.hullGroup.visible = !showCockpit;
 
     this.space.playerRig.cockpitAnchor.getWorldPosition(this.tmpVecA);
-    this.space.playerRig.chaseAnchor.getWorldPosition(this.tmpVecB);
+
+    // Subtle 1P G-force head inertia (head dips slightly in high-G pitch & pulls back slightly on boost)
+    if (showCockpit && this.rollTimer <= 0) {
+      this.tmpVecC
+        .set(-this.camLagYaw * 0.032, -this.camLagPitch * 0.036, this.camLagBoost * 0.048)
+        .applyQuaternion(this.playerQuat);
+      this.tmpVecA.add(this.tmpVecC);
+    }
+
+    // Ideal Ace Combat 3P chase camera position in ship local space:
+    // swings slightly wide during turns, drops slightly on high-G pull-ups, pulls back on boost
+    const chaseBase = this.space.playerRig.chaseAnchor.position;
+    const dynX = chaseBase.x - this.camLagYaw * 2.45;
+    const dynY = chaseBase.y - this.camLagPitch * 1.45;
+    const dynZ = chaseBase.z + this.camLagBoost * 3.4 + (this.driftActive ? -1.4 : 0);
+    this.tmpVecB.set(dynX, dynY, dynZ).applyQuaternion(this.playerQuat).add(this.playerPos);
+
+    // Target chase orientation: aims ahead of the fighter's flight path so banking & pitching feel weighty
+    this.tmpForward.set(0, 0, -1).applyQuaternion(this.playerQuat);
+    this.tmpLoopUp.set(0, 1, 0).applyQuaternion(this.playerQuat);
+    this.tmpCamTarget.copy(this.playerPos).addScaledVector(this.tmpForward, 58);
+    this.tmpMatrix.lookAt(this.tmpVecB, this.tmpCamTarget, this.tmpLoopUp);
+    this.tmpQuatC.setFromRotationMatrix(this.tmpMatrix);
+
+    if (!this.camSpringInit) {
+      this.chaseCamPos.copy(this.tmpVecB);
+      this.chaseCamQuat.copy(this.tmpQuatC);
+      this.camSpringInit = true;
+    }
 
     const isBackflipLoop = this.rollTimer > 0 && this.rollMode === 'BACKFLIP';
     let backflipFovBoost = 0;
 
-    if (isBackflipLoop && this.viewBlend > 0.01) {
+    if (isBackflipLoop && smoothBlend > 0.01) {
       // Star Fox 64-style 3rd-person Somersault camera:
       // Pulls back & slightly to the side, stays upright, and pans up to track the looping fighter
       const t = 1 - this.rollTimer / this.rollDuration;
       const env = Math.pow(Math.sin(t * Math.PI), 0.78);
-      backflipFovBoost = 8 * env * this.viewBlend;
+      backflipFovBoost = 8 * env * smoothBlend;
 
       this.tmpCamPos
         .set(this.loopSideSign * 19, 11, 52 - 18 * t)
         .applyQuaternion(this.loopBaseQuat)
         .add(this.loopBasePos);
       this.tmpVecB.lerp(this.tmpCamPos, env);
+      this.chaseCamPos.lerp(this.tmpVecB, 1 - Math.exp(-12 * dt));
 
-      this.camera.position.lerpVectors(this.tmpVecA, this.tmpVecB, this.viewBlend);
+      this.camera.position.lerpVectors(this.tmpVecA, this.chaseCamPos, smoothBlend);
 
       // Upright tracking orientation for 3P
       this.tmpLoopUp.set(0, 1, 0).applyQuaternion(this.loopBaseQuat);
       this.tmpCamTarget.copy(this.playerPos);
-      this.tmpMatrix.lookAt(this.tmpVecB, this.tmpCamTarget, this.tmpLoopUp);
+      this.tmpMatrix.lookAt(this.chaseCamPos, this.tmpCamTarget, this.tmpLoopUp);
       this.tmpQuatB.setFromRotationMatrix(this.tmpMatrix);
       this.tmpQuatB.slerpQuaternions(this.loopBaseQuat, this.tmpQuatB, env);
+      this.chaseCamQuat.slerp(this.tmpQuatB, 1 - Math.exp(-10 * dt));
 
       // Normal 1P cockpit orientation (pitches with the fighter through the loop)
       this.tmpQuatA.setFromAxisAngle(this.axisX, this.rollPitchAngle);
       this.camera.quaternion.copy(this.playerQuat).multiply(this.tmpQuatA);
-      this.camera.quaternion.slerp(this.tmpQuatB, this.viewBlend);
+      this.camera.quaternion.slerp(this.chaseCamQuat, smoothBlend);
     } else {
-      this.camera.position.lerpVectors(this.tmpVecA, this.tmpVecB, this.viewBlend);
+      // Framerate-independent exponential spring damping (organic Ace Combat inertia & angular trail)
+      const posDamp = 1 - Math.exp(-11.5 * dt);
+      const rotDamp = 1 - Math.exp(-7.8 * dt);
+      this.chaseCamPos.lerp(this.tmpVecB, posDamp);
+      this.chaseCamQuat.slerp(this.tmpQuatC, rotDamp);
 
-      // Apply full 360 side roll or 1P backflip rigidly to cockpit camera, and lighter bank during steering
-      this.camera.quaternion.copy(this.playerQuat);
-      const cockpitWeight = 1 - this.viewBlend;
-      if (cockpitWeight > 0.01) {
-        if (isBackflipLoop) {
-          this.tmpQuatA.setFromAxisAngle(this.axisX, this.rollPitchAngle * cockpitWeight);
-          this.camera.quaternion.multiply(this.tmpQuatA);
-        } else {
-          const camRoll =
-            (this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank * 0.14) * cockpitWeight;
-          this.tmpQuatA.setFromAxisAngle(this.axisZ, camRoll);
-          this.camera.quaternion.multiply(this.tmpQuatA);
-        }
+      this.camera.position.lerpVectors(this.tmpVecA, this.chaseCamPos, smoothBlend);
+
+      // 1P cockpit orientation (rigidly tracks roll/backflip + light bank)
+      this.tmpQuatB.copy(this.playerQuat);
+      if (isBackflipLoop) {
+        this.tmpQuatA.setFromAxisAngle(this.axisX, this.rollPitchAngle);
+        this.tmpQuatB.multiply(this.tmpQuatA);
+      } else {
+        const camRoll = this.rollTimer > 0 ? this.rollSpinAngle : this.currentBank * 0.14;
+        this.tmpQuatA.setFromAxisAngle(this.axisZ, camRoll);
+        this.tmpQuatB.multiply(this.tmpQuatA);
       }
+
+      this.camera.quaternion.slerpQuaternions(this.tmpQuatB, this.chaseCamQuat, smoothBlend);
+    }
+
+    // Subtle organic afterburner / high-G aerodynamic micro-buffet (non-mechanical feel)
+    this.camBuffetTime += dt * (18 + this.camLagBoost * 16);
+    const gLoad = Math.min(1, Math.hypot(this.camLagYaw, this.camLagPitch));
+    const buffetAmp = (this.camLagBoost * 0.055 + gLoad * 0.025) * (0.35 + 0.65 * smoothBlend);
+    if (buffetAmp > 0.002) {
+      const bx = Math.sin(this.camBuffetTime * 1.13) * buffetAmp;
+      const by = Math.cos(this.camBuffetTime * 1.71) * buffetAmp * 0.85;
+      this.tmpVecC.set(bx, by, 0).applyQuaternion(this.camera.quaternion);
+      this.camera.position.add(this.tmpVecC);
     }
 
     if (this.shakeTimer > 0) {
@@ -2809,8 +2880,12 @@ export class Simulation {
 
     const baseFov = this.settings.fov;
     const targetFov =
-      baseFov + this.viewBlend * 4 + (this.boostActive ? 11 : 0) + backflipFovBoost;
-    this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 8);
+      baseFov +
+      smoothBlend * 4 +
+      this.camLagSpeed * 4.2 +
+      this.camLagBoost * 11.5 +
+      backflipFovBoost;
+    this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-6.5 * dt));
     this.camera.updateProjectionMatrix();
   }
 
