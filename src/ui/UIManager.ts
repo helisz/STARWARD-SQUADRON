@@ -5,6 +5,7 @@ import {
   type GameSettings,
   type HudSnapshot,
   type ResultData,
+  type StageId,
   type UpgradeId,
   type UpgradeOption,
 } from '../config/types';
@@ -24,7 +25,7 @@ export interface DevActions {
 
 export interface UIActions {
   onOpenStageSelect: () => void;
-  onPlay: () => void;
+  onPlay: (stageId: StageId) => void;
   onResume: () => void;
   onRestart: () => void;
   onPause: () => void;
@@ -256,16 +257,16 @@ export class UIManager {
             </div>
           </button>
 
-          <button type="button" class="stage-card locked" data-locked="true">
+          <button type="button" class="stage-card unlocked" data-stage="2">
             <div class="stage-card-top">
               <span class="stage-code">OPERATION 02</span>
-              <span class="stage-status">LOCKED</span>
+              <span class="stage-status">AVAILABLE</span>
             </div>
-            <div class="stage-name">HELIOS CORRIDOR</div>
-            <div class="stage-desc">High-speed canyon pursuit through solar-flare relay arrays and twin carrier escorts.</div>
+            <div class="stage-name">SUNBURST CANYON</div>
+            <div class="stage-desc">Daylight twin-sun desert skirmish over rolling dunes. Avoid crashing into the sand!</div>
             <div class="stage-footer">
-              <span>SECTOR CLASSIFIED</span>
-              <span>COMING SOON</span>
+              <span>5 WAVES · BOSS</span>
+              <span class="stage-deploy-cta">DEPLOY →</span>
             </div>
           </button>
 
@@ -328,7 +329,9 @@ export class UIManager {
         return;
       }
       if (card.dataset.stage === '1') {
-        this.actions.onPlay();
+        this.actions.onPlay('space');
+      } else if (card.dataset.stage === '2') {
+        this.actions.onPlay('desert');
       }
     });
     this.root.appendChild(this.stageSelectEl);

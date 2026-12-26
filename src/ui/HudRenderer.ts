@@ -57,6 +57,27 @@ export class HudRenderer {
       this.drawIncomingWarning(snap);
     }
 
+    // Desert arena boundary / altitude / ground proximity warning
+    if (!snap.countdownText && snap.boundaryWarning) {
+      const pulse = Math.sin(performance.now() * 0.018) > -0.25;
+      if (pulse) {
+        const isPullUp = snap.boundaryWarning === 'PULL UP';
+        ctx.save();
+        ctx.font = `700 ${Math.min(28, Math.max(18, Math.floor(this.width * 0.022)))}px "Chakra Petch", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const wy = this.height * (isPullUp ? 0.66 : 0.2);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.fillRect(this.width * 0.5 - 150, wy - 18, 300, 36);
+        ctx.strokeStyle = isPullUp ? '#ff4444' : '#ffbe3b';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(this.width * 0.5 - 150, wy - 18, 300, 36);
+        ctx.fillStyle = isPullUp ? '#ff5555' : '#ffd166';
+        ctx.fillText(snap.boundaryWarning, this.width * 0.5, wy);
+        ctx.restore();
+      }
+    }
+
     // View-specific HUD overlay
     if (snap.viewBlend < 0.5) {
       this.drawCockpitHud(snap);

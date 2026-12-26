@@ -17,6 +17,8 @@ export type InputMode = 'touch' | 'gamepad';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
+export type StageId = 'space' | 'desert';
+
 export type UpgradeId =
   | 'rapid_blaster'
   | 'overcharged_shield'
@@ -169,6 +171,8 @@ export interface HudSnapshot {
   bannerTimer: number;
   countdownText: string;
   fadeAlpha: number; // 0 transparent, 1 full black
+  stageId: StageId;
+  boundaryWarning: string; // '' | 'BOUNDARY WARNING' | 'ALTITUDE LIMIT' | 'PULL UP'
 }
 
 export interface ResultData {

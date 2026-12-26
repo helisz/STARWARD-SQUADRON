@@ -291,6 +291,11 @@ export class PixelPipeline {
     this.postMaterial.uniforms.uSunVisible.value = Math.max(0, Math.min(1, visibility));
   }
 
+  public setBloomProfile(threshold: number, strength: number): void {
+    this.extractMat.uniforms.uThreshold.value = threshold;
+    this.postMaterial.uniforms.uBloomStrength.value = strength;
+  }
+
   public setDynamicFx(boostFactor: number, dangerFactor: number): void {
     this.postMaterial.uniforms.uBoostFx.value = Math.max(0, Math.min(1, boostFactor));
     this.postMaterial.uniforms.uDangerFx.value = Math.max(0, Math.min(1, dangerFactor));

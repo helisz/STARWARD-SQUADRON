@@ -2,7 +2,7 @@ import './style.css';
 import * as THREE from 'three';
 import { AudioEngine } from './audio/AudioEngine';
 import { loadHighScore, loadSettings, saveHighScore, saveSettings } from './config/settings';
-import type { GameScreen, GameSettings } from './config/types';
+import type { GameScreen, GameSettings, StageId } from './config/types';
 import { PixelPipeline } from './render/PixelPipeline';
 import { SpaceScene } from './render/SpaceScene';
 import { Simulation } from './simulation/Simulation';
@@ -53,7 +53,7 @@ const ui = new UIManager(uiRoot, settings, {
     screen = 'STAGE_SELECT';
     ui.setScreen(screen);
   },
-  onPlay: () => startGame(),
+  onPlay: (stageId) => startGame(stageId),
   onResume: () => resumeGame(),
   onRestart: () => restartGame(),
   onPause: () => pauseGame(),
@@ -138,10 +138,16 @@ function beginLaunchCountdown(): void {
 
 let lastRunVictory = false;
 
-function startGame(): void {
+function startGame(stageId: StageId): void {
   audio.unlock();
   audio.playUiClick();
   lastRunVictory = false;
+  sim.setStage(stageId);
+  if (stageId === 'desert') {
+    pipeline.setBloomProfile(0.92, 0.16);
+  } else {
+    pipeline.setBloomProfile(0.72, 0.78);
+  }
   sim.resetRun();
   beginLaunchCountdown();
   screen = 'IN_GAME_HUD';
@@ -181,6 +187,8 @@ function returnToMenu(): void {
   audio.playUiClick();
   audio.updateEngine(false, 0, false);
   launchTimer = 0;
+  sim.setStage('space');
+  pipeline.setBloomProfile(0.72, 0.78);
   screen = 'MAIN_MENU';
   hud.clear();
   ui.setScreen(screen);

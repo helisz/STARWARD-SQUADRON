@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { StageId } from '../config/types';
+import {
+  buildDesertEnvironment,
+  getDesertHeight,
+  type DesertEnvironment,
+} from './DesertTerrain';
 import { createTexturePack, type TexturePack } from './ProceduralTextures';
 import {
   createCapitalShip,
@@ -57,6 +63,12 @@ export class SpaceScene {
   public readonly rimLight: THREE.DirectionalLight;
 
   private readonly fogRef: THREE.FogExp2;
+  private readonly desertFogRef: THREE.FogExp2;
+  private readonly spaceBackdrop: THREE.Group;
+  private readonly desertEnv: DesertEnvironment;
+  private readonly spaceSunPos = new THREE.Vector3(2170, 1190, -2730);
+  private theme: StageId = 'space';
+  private dustEnabled = true;
   private readonly enemyRigs = new Map<number, EnemyMeshRig>();
   private readonly tmpMatrix = new THREE.Matrix4();
   private readonly tmpQuat = new THREE.Quaternion();
@@ -69,7 +81,14 @@ export class SpaceScene {
   constructor() {
     this.scene = new THREE.Scene();
     this.fogRef = new THREE.FogExp2(0x0b152b, 0.00046);
+    this.desertFogRef = new THREE.FogExp2(0xdab789, 0.00062);
     this.scene.fog = this.fogRef;
+
+    this.spaceBackdrop = new THREE.Group();
+    this.scene.add(this.spaceBackdrop);
+
+    this.desertEnv = buildDesertEnvironment();
+    this.scene.add(this.desertEnv.group);
 
     this.textures = createTexturePack();
 
@@ -83,7 +102,7 @@ export class SpaceScene {
         fog: false,
       }),
     );
-    this.scene.add(sky);
+    this.spaceBackdrop.add(sky);
 
     // Natural 3D clustered starfield (non-uniform galactic band + clusters + empty dark voids)
     this.buildClusteredStarfield();
@@ -149,7 +168,7 @@ export class SpaceScene {
       }),
     );
     atmo.position.copy(planet.position);
-    this.scene.add(atmo);
+    this.spaceBackdrop.add(atmo);
 
     // Muted dusty ice-champagne planetary rings (64 segments for crisp silhouette)
     const ringInner = new THREE.Mesh(
@@ -164,7 +183,7 @@ export class SpaceScene {
     );
     ringInner.position.copy(planet.position);
     ringInner.rotation.set(1.25, 0.22, 0.35);
-    this.scene.add(ringInner);
+    this.spaceBackdrop.add(ringInner);
 
     const ringOuter = new THREE.Mesh(
       new THREE.RingGeometry(840, 980, 64),
@@ -178,7 +197,7 @@ export class SpaceScene {
     );
     ringOuter.position.copy(planet.position);
     ringOuter.rotation.set(1.25, 0.22, 0.35);
-    this.scene.add(ringOuter);
+    this.spaceBackdrop.add(ringOuter);
 
     // Companion dusty moon near the gas giant
     const moon = new THREE.Mesh(
@@ -193,7 +212,7 @@ export class SpaceScene {
       }),
     );
     moon.position.set(-805, 752, -2170);
-    this.scene.add(moon);
+    this.spaceBackdrop.add(moon);
 
     // Distant golden star (key light visual source, scaled to match sky dome)
     const sunCore = new THREE.Mesh(
@@ -201,7 +220,7 @@ export class SpaceScene {
       new THREE.MeshBasicMaterial({ color: 0xfff6d6, fog: false }),
     );
     sunCore.position.set(2170, 1190, -2730);
-    this.scene.add(sunCore);
+    this.spaceBackdrop.add(sunCore);
 
     const sunHalo = new THREE.Mesh(
       new THREE.SphereGeometry(300, 20, 14),
@@ -214,7 +233,7 @@ export class SpaceScene {
       }),
     );
     sunHalo.position.copy(sunCore.position);
-    this.scene.add(sunHalo);
+    this.spaceBackdrop.add(sunHalo);
 
     // Distant majestic spiral galaxy planes anchored deep in the sky dome (brightened)
     const galaxyMat = new THREE.MeshBasicMaterial({
@@ -231,13 +250,13 @@ export class SpaceScene {
     galaxyA.position.set(910, 770, -3710);
     galaxyA.lookAt(0, 0, 0);
     galaxyA.rotateZ(0.32);
-    this.scene.add(galaxyA);
+    this.spaceBackdrop.add(galaxyA);
 
     const galaxyB = new THREE.Mesh(new THREE.PlaneGeometry(1820, 1820), galaxyMat);
     galaxyB.position.set(-2590, -420, 2100);
     galaxyB.lookAt(0, 0, 0);
     galaxyB.rotateZ(-0.55);
-    this.scene.add(galaxyB);
+    this.spaceBackdrop.add(galaxyB);
 
     // Global directional sunlight anchored to the visible golden star
     // Strong directional contrast so 1P cockpit interior and 3P hull clearly shift light/shadow by angle
@@ -712,17 +731,81 @@ export class SpaceScene {
   }
 
   public setDustVisible(visible: boolean): void {
-    this.dustMesh.visible = visible;
+    this.dustEnabled = visible;
+    this.dustMesh.visible = visible && this.theme === 'space';
   }
 
   public setFogEnabled(enabled: boolean): void {
-    this.scene.fog = enabled ? this.fogRef : null;
+    if (!enabled) {
+      this.scene.fog = null;
+    } else {
+      this.scene.fog = this.theme === 'desert' ? this.desertFogRef : this.fogRef;
+    }
+  }
+
+  public setTheme(theme: StageId): void {
+    this.theme = theme;
+    const isDesert = theme === 'desert';
+    this.spaceBackdrop.visible = !isDesert;
+    this.asteroidMesh.visible = !isDesert;
+    this.desertEnv.group.visible = isDesert;
+    this.dustMesh.visible = !isDesert && this.dustEnabled;
+
+    if (this.scene.fog !== null) {
+      this.scene.fog = isDesert ? this.desertFogRef : this.fogRef;
+    }
+
+    if (isDesert) {
+      this.sunPos.copy(this.desertEnv.sunPos);
+      this.hemiLight.color.setHex(0xa8cbe8);
+      this.hemiLight.groundColor.setHex(0xc99862);
+      this.hemiLight.intensity = 1.15;
+      this.keyLight.color.setHex(0xffebc2);
+      this.keyLight.position.copy(this.desertEnv.sunPos);
+      this.keyLight.intensity = 2.65;
+      this.rimLight.color.setHex(0xf2ba84);
+      this.rimLight.position.set(1600, 320, 1400);
+      this.rimLight.intensity = 0.55;
+    } else {
+      this.sunPos.copy(this.spaceSunPos);
+      this.hemiLight.color.setHex(0x9bb8eb);
+      this.hemiLight.groundColor.setHex(0x261d40);
+      this.hemiLight.intensity = 0.78;
+      this.keyLight.color.setHex(0xfff0c4);
+      this.keyLight.position.copy(this.spaceSunPos);
+      this.keyLight.intensity = 3.45;
+      this.rimLight.color.setHex(0x5ebfff);
+      this.rimLight.position.set(-1610, 508, -2520);
+      this.rimLight.intensity = 0.68;
+    }
+  }
+
+  public getTheme(): StageId {
+    return this.theme;
+  }
+
+  public updateDesertShadow(playerPos: THREE.Vector3, playerYaw: number): void {
+    if (this.theme !== 'desert') return;
+    const gy = getDesertHeight(playerPos.x, playerPos.z);
+    const alt = Math.max(0, playerPos.y - gy);
+    this.desertEnv.shadowMesh.position.set(playerPos.x, gy + 0.45, playerPos.z);
+    this.desertEnv.shadowMesh.rotation.z = -playerYaw;
+    const s = Math.max(0.6, Math.min(2.2, 0.9 + alt * 0.015));
+    this.desertEnv.shadowMesh.scale.set(s, s, 1);
+    const mat = this.desertEnv.shadowMesh.material as THREE.MeshBasicMaterial;
+    mat.opacity = Math.max(0.08, 0.72 * Math.exp(-alt * 0.018));
   }
 
   public setLightingScale(scale: number): void {
-    this.hemiLight.intensity = 1.35 * scale;
-    this.keyLight.intensity = 2.0 * scale;
-    this.rimLight.intensity = 1.05 * scale;
+    if (this.theme === 'desert') {
+      this.hemiLight.intensity = 1.15 * scale;
+      this.keyLight.intensity = 2.65 * scale;
+      this.rimLight.intensity = 0.55 * scale;
+    } else {
+      this.hemiLight.intensity = 1.35 * scale;
+      this.keyLight.intensity = 2.0 * scale;
+      this.rimLight.intensity = 1.05 * scale;
+    }
   }
 
   public updateDust(center: THREE.Vector3, speedRatio: number): void {
@@ -901,7 +984,7 @@ export class SpaceScene {
       });
       const pts = new THREE.Points(geo, mat);
       pts.frustumCulled = false;
-      this.scene.add(pts);
+      this.spaceBackdrop.add(pts);
     };
 
     // Three organic magnitude tiers (dim pinpoints, mid stars, rare bright beacons)

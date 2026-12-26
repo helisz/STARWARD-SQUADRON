@@ -10,9 +10,17 @@ import {
   type RadarBlip,
   type ResultData,
   type ScreenMarker,
+  type StageId,
   type TargetKind,
   type UpgradeId,
 } from '../config/types';
+import {
+  DESERT_ARENA_X,
+  DESERT_ARENA_Z,
+  DESERT_GROUND_CLEARANCE,
+  DESERT_MAX_ALT,
+  getDesertHeight,
+} from '../render/DesertTerrain';
 import {
   MAX_DEBRIS,
   MAX_EXPLOSIONS,
@@ -264,6 +272,9 @@ export class Simulation {
   private readonly onRequestUpgrade: (completedWave: number) => void;
   private finished = false;
   private highScore: number;
+  private stageId: StageId = 'space';
+  private boundaryWarning = '';
+  private groundBounceCooldown = 0;
 
   constructor(
     space: SpaceScene,
@@ -398,9 +409,22 @@ export class Simulation {
       bannerTimer: 0,
       countdownText: '',
       fadeAlpha: 0,
+      stageId: 'space',
+      boundaryWarning: '',
     };
 
     this.resetRun();
+  }
+
+  public setStage(stageId: StageId): void {
+    this.stageId = stageId;
+    this.boundaryWarning = '';
+    this.groundBounceCooldown = 0;
+    this.space.setTheme(stageId);
+  }
+
+  public getStage(): StageId {
+    return this.stageId;
   }
 
   public updateSettings(settings: GameSettings): void {
@@ -467,7 +491,10 @@ export class Simulation {
    * Retries ONLY the current wave/boss stage, preserving wave progress and earned upgrades.
    */
   public retryCurrentStage(): void {
-    this.playerPos.set(0, 8, 95);
+    this.playerPos.set(0, this.stageId === 'desert' ? 24 : 8, 95);
+    this.space.capitalShip.position.set(60, this.stageId === 'desert' ? 66 : -18, -320);
+    this.boundaryWarning = '';
+    this.groundBounceCooldown = 0;
     this.playerVel.set(0, 0, -45);
     this.playerQuat.identity();
     this.throttle = 0.55;
@@ -993,23 +1020,103 @@ export class Simulation {
       this.playerPos.addScaledVector(this.playerVel, dt);
     }
 
-    // Arena soft boundary
-    const sectorCenter = this.tmpVecA.set(60, 0, -210);
-    const distFromCenter = this.playerPos.distanceTo(sectorCenter);
-    if (distFromCenter > 540) {
-      this.tmpVecB.subVectors(sectorCenter, this.playerPos).normalize();
-      this.playerPos.addScaledVector(this.tmpVecB, (distFromCenter - 540) * 0.5);
-    }
+    // Arena soft boundary & desert ground/sky rules
+    this.boundaryWarning = '';
+    if (this.groundBounceCooldown > 0) this.groundBounceCooldown -= dt;
 
-    // Asteroid bump avoidance
-    for (const ast of this.space.asteroids) {
-      const dist = this.playerPos.distanceTo(ast.position);
-      const minDist = ast.radius + 4.5;
-      if (dist < minDist) {
-        this.tmpVecB.subVectors(this.playerPos, ast.position).normalize();
-        this.playerPos.copy(ast.position).addScaledVector(this.tmpVecB, minDist);
-        if (this.rollTimer <= 0) {
-          this.damagePlayer(8);
+    if (this.stageId === 'desert') {
+      // Soft bounce perimeter walls (warns & pushes player back without damage)
+      const warnMargin = 38;
+      let hitWall = false;
+      if (this.playerPos.x > DESERT_ARENA_X - warnMargin) {
+        this.boundaryWarning = 'BOUNDARY WARNING';
+        if (this.playerPos.x > DESERT_ARENA_X) {
+          this.playerPos.x = DESERT_ARENA_X;
+          this.playerVel.x = -Math.max(18, Math.abs(this.playerVel.x) * 0.65);
+          hitWall = true;
+        }
+      } else if (this.playerPos.x < -DESERT_ARENA_X + warnMargin) {
+        this.boundaryWarning = 'BOUNDARY WARNING';
+        if (this.playerPos.x < -DESERT_ARENA_X) {
+          this.playerPos.x = -DESERT_ARENA_X;
+          this.playerVel.x = Math.max(18, Math.abs(this.playerVel.x) * 0.65);
+          hitWall = true;
+        }
+      }
+
+      if (this.playerPos.z > DESERT_ARENA_Z - warnMargin) {
+        this.boundaryWarning = 'BOUNDARY WARNING';
+        if (this.playerPos.z > DESERT_ARENA_Z) {
+          this.playerPos.z = DESERT_ARENA_Z;
+          this.playerVel.z = -Math.max(18, Math.abs(this.playerVel.z) * 0.65);
+          hitWall = true;
+        }
+      } else if (this.playerPos.z < -DESERT_ARENA_Z + warnMargin) {
+        this.boundaryWarning = 'BOUNDARY WARNING';
+        if (this.playerPos.z < -DESERT_ARENA_Z) {
+          this.playerPos.z = -DESERT_ARENA_Z;
+          this.playerVel.z = Math.max(18, Math.abs(this.playerVel.z) * 0.65);
+          hitWall = true;
+        }
+      }
+
+      // Upper sky ceiling soft bounce
+      if (this.playerPos.y > DESERT_MAX_ALT - 22) {
+        this.boundaryWarning = 'ALTITUDE LIMIT';
+        if (this.playerPos.y > DESERT_MAX_ALT) {
+          this.playerPos.y = DESERT_MAX_ALT;
+          this.playerVel.y = -Math.max(14, Math.abs(this.playerVel.y) * 0.55);
+          hitWall = true;
+        }
+      }
+      if (hitWall) {
+        this.triggerShake(0.12, 0.25);
+      }
+
+      // Ground proximity warning & impact (EASY bounces + damage, NORMAL/HARD explodes & fails)
+      const groundY = getDesertHeight(this.playerPos.x, this.playerPos.z);
+      const agl = this.playerPos.y - groundY;
+      if (agl < 18 && !this.boundaryWarning) {
+        this.boundaryWarning = 'PULL UP';
+      }
+      if (agl <= DESERT_GROUND_CLEARANCE) {
+        if (this.godMode || this.settings.difficulty === 'easy') {
+          this.playerPos.y = groundY + DESERT_GROUND_CLEARANCE + 4.8;
+          this.playerVel.y = Math.max(26, Math.abs(this.playerVel.y) * 0.72 + 16);
+          if (this.groundBounceCooldown <= 0) {
+            this.groundBounceCooldown = 0.55;
+            this.spawnExplosion(this.playerPos, 1.35, 16);
+            this.spawnShockwave(this.playerPos, 16, this.colorRingOrange, 0.35);
+            this.triggerShake(0.28, 0.7);
+            this.damagePlayer(22);
+          }
+        } else {
+          this.playerPos.y = groundY + DESERT_GROUND_CLEARANCE;
+          this.spawnExplosion(this.playerPos, 3.2, 42);
+          this.spawnShockwave(this.playerPos, 36, this.colorRingOrange, 0.55);
+          this.audio.playExplosion(true);
+          this.finishRun(false);
+          return;
+        }
+      }
+    } else {
+      const sectorCenter = this.tmpVecA.set(60, 0, -210);
+      const distFromCenter = this.playerPos.distanceTo(sectorCenter);
+      if (distFromCenter > 540) {
+        this.tmpVecB.subVectors(sectorCenter, this.playerPos).normalize();
+        this.playerPos.addScaledVector(this.tmpVecB, (distFromCenter - 540) * 0.5);
+      }
+
+      // Asteroid bump avoidance (space stage only)
+      for (const ast of this.space.asteroids) {
+        const dist = this.playerPos.distanceTo(ast.position);
+        const minDist = ast.radius + 4.5;
+        if (dist < minDist) {
+          this.tmpVecB.subVectors(this.playerPos, ast.position).normalize();
+          this.playerPos.copy(ast.position).addScaledVector(this.tmpVecB, minDist);
+          if (this.rollTimer <= 0) {
+            this.damagePlayer(8);
+          }
         }
       }
     }
@@ -1161,10 +1268,16 @@ export class Simulation {
     this.syncPlayerRig(input.yaw, input.pitch);
     this.updateCamera(dt);
     this.space.updateDust(this.playerPos, this.speed / 120);
+    if (this.stageId === 'desert') {
+      const yaw = new THREE.Euler().setFromQuaternion(this.playerQuat, 'YXZ').y;
+      this.space.updateDesertShadow(this.playerPos, yaw);
+    }
     this.syncPoolsToMeshes();
     this.updateHudSnapshot();
     this.hudSnapshot.countdownText = '';
     this.hudSnapshot.fadeAlpha = 0;
+    this.hudSnapshot.stageId = this.stageId;
+    this.hudSnapshot.boundaryWarning = this.boundaryWarning;
     if (this.viewBlend < 0.55) {
       this.space.playerRig.cockpitPanel.update(this.hudSnapshot);
     }
@@ -1656,6 +1769,11 @@ export class Simulation {
       l.pos.addScaledVector(l.vel, dt);
       l.life -= dt;
       if (l.life <= 0) {
+        l.active = false;
+        continue;
+      }
+      if (this.stageId === 'desert' && l.pos.y <= getDesertHeight(l.pos.x, l.pos.z)) {
+        this.spawnExplosion(l.pos, 0.45, 4);
         l.active = false;
         continue;
       }
