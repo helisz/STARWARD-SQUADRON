@@ -284,7 +284,9 @@ function loop(now: number): void {
 
   ui.pollGamepadUI();
 
-  if (screen === 'MAIN_MENU' || screen === 'STAGE_SELECT' || screen === 'BOOT') {
+  if (screen === 'BOOT') {
+    // Pure black loading screen — do not render 3D scene until all models finish loading
+  } else if (screen === 'MAIN_MENU' || screen === 'STAGE_SELECT') {
     sim.stepMenuAttract(dt);
     pipeline.setInvertFlash(false);
     updatePostFx(0, 0);

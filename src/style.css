@@ -356,6 +356,22 @@ body,
   animation: screenFadeIn 0.32s ease-out forwards;
 }
 
+.overlay-screen.boot-blackout {
+  background: #000000;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: none;
+  z-index: 40;
+}
+
+.boot-minimal {
+  width: min(360px, 78vw);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
 @keyframes screenFadeIn {
   from { opacity: 0; }
   to { opacity: 1; }

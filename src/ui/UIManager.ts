@@ -202,16 +202,14 @@ export class UIManager {
     this.toastEl.className = 'toast hidden';
     this.root.appendChild(this.toastEl);
 
-    // BOOT screen (real 3D asset preload progress bar)
+    // BOOT screen (pure black background with ONLY the centered loading progress bar)
     this.bootEl = document.createElement('div');
-    this.bootEl.className = 'overlay-screen';
+    this.bootEl.className = 'overlay-screen boot-blackout';
     this.bootEl.innerHTML = `
-      <div class="panel boot-panel">
-        <div class="title-sub">INITIALIZING FLIGHT SYSTEMS</div>
-        <div class="title-main">STARWARD<br/>SQUADRON</div>
+      <div class="boot-minimal">
         <div class="boot-bar"><div class="boot-bar-fill"></div></div>
         <div class="boot-meta">
-          <span class="boot-status">LOADING 3D FLEET ASSETS...</span>
+          <span class="boot-status">LOADING...</span>
           <span class="boot-pct">0%</span>
         </div>
       </div>
