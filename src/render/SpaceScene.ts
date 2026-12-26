@@ -87,6 +87,7 @@ export class SpaceScene {
   private envSpace: THREE.WebGLRenderTarget | null = null;
   private envDesert: THREE.WebGLRenderTarget | null = null;
   private envCity: THREE.WebGLRenderTarget | null = null;
+  private canopyGlassMat: THREE.ShaderMaterial | null = null;
 
   constructor() {
     this.scene = new THREE.Scene();
@@ -737,6 +738,157 @@ export class SpaceScene {
 
           this.playerRig.cockpitGroup.add(model);
 
+          // High-FOV wrap-around cockpit depth extension (prevents edge cut-off / clipping up to FOV 100°)
+          const extGroup = new THREE.Group();
+          extGroup.name = 'cockpit_depth_extension';
+          const extMat = new THREE.MeshStandardMaterial({
+            color: 0x9aa8bc,
+            map: this.textures.cockpitMetal,
+            bumpMap: this.textures.cockpitBump,
+            bumpScale: 0.035,
+            roughness: 0.52,
+            metalness: 0.48,
+            emissive: 0x22344c,
+            emissiveIntensity: 0.34,
+            envMapIntensity: 1.35,
+          });
+          const trimGlowCyan = new THREE.MeshBasicMaterial({ color: 0x48e5ff });
+          const trimGlowAmber = new THREE.MeshBasicMaterial({ color: 0xffb84d });
+
+          // Extended floor & lower front tub extending well behind the pilot's seat
+          const floorExt = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.16, 2.5), extMat);
+          floorExt.position.set(0, -0.96, -0.35);
+          extGroup.add(floorExt);
+
+          const underDash = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.65, 0.45), extMat);
+          underDash.position.set(0, -0.92, -1.45);
+          underDash.rotation.x = 0.28;
+          extGroup.add(underDash);
+
+          // Extended left & right armored cockpit sidewalls / side-consoles wrapping past z=+0.75
+          for (const side of [-1, 1]) {
+            const wall = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.12, 2.55), extMat);
+            wall.position.set(side * 1.44, -0.54, -0.42);
+            wall.rotation.z = side * 0.16;
+            extGroup.add(wall);
+
+            // Upper side-sill ledge & subtle illuminated flight-deck indicator strips
+            const sill = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 2.35), extMat);
+            sill.position.set(side * 1.24, -0.14, -0.38);
+            sill.rotation.z = side * -0.12;
+            extGroup.add(sill);
+
+            const stripA = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, 0.55), trimGlowCyan);
+            stripA.position.set(side * 1.15, -0.12, -0.78);
+            extGroup.add(stripA);
+
+            const stripB = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, 0.28), trimGlowAmber);
+            stripB.position.set(side * 1.15, -0.12, -0.25);
+            extGroup.add(stripB);
+
+            // Extended rear canopy rails sweeping back behind the pilot head
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.095, 1.85), extMat);
+            rail.position.set(side * 1.04, 0.62, -0.05);
+            rail.rotation.y = side * -0.18;
+            rail.rotation.x = 0.08;
+            extGroup.add(rail);
+          }
+
+          // Rear cockpit bulkhead behind camera so even extreme roll/FOV never sees behind the tub
+          const rearBulkhead = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.9, 0.18), extMat);
+          rearBulkhead.position.set(0, -0.15, 0.85);
+          extGroup.add(rearBulkhead);
+
+          // Overhead rear canopy arch
+          const topArch = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.12, 0.22), extMat);
+          topArch.position.set(0, 0.72, -0.25);
+          extGroup.add(topArch);
+
+          this.playerRig.cockpitGroup.add(extGroup);
+
+          // Sun-reactive Fresnel + specular glare canopy glass (upper-front, left, right openings)
+          const sunDirInit = this.sunPos.clone().normalize();
+          const glassMat = new THREE.ShaderMaterial({
+            uniforms: {
+              uSunDir: { value: sunDirInit },
+              uSunColor: { value: new THREE.Color(0xffe8b8) },
+              uTintColor: { value: new THREE.Color(0x7acbff) },
+            },
+            vertexShader: /* glsl */ `
+              varying vec3 vWorldPos;
+              varying vec3 vWorldNormal;
+              varying vec2 vUv;
+              void main() {
+                vUv = uv;
+                vec4 wp = modelMatrix * vec4(position, 1.0);
+                vWorldPos = wp.xyz;
+                vWorldNormal = normalize(mat3(modelMatrix) * normal);
+                gl_Position = projectionMatrix * viewMatrix * wp;
+              }
+            `,
+            fragmentShader: /* glsl */ `
+              uniform vec3 uSunDir;
+              uniform vec3 uSunColor;
+              uniform vec3 uTintColor;
+              varying vec3 vWorldPos;
+              varying vec3 vWorldNormal;
+              varying vec2 vUv;
+              void main() {
+                vec3 N = normalize(vWorldNormal);
+                vec3 V = normalize(cameraPosition - vWorldPos);
+                // Ensure normal faces the viewer for double-sided canopy panes
+                if (dot(N, V) < 0.0) N = -N;
+
+                // Subtle Fresnel glass edge sheen (keeps center crystal clear)
+                float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.8);
+                float edgeMask = smoothstep(0.0, 0.22, vUv.x) * smoothstep(1.0, 0.78, vUv.x)
+                               * smoothstep(0.0, 0.18, vUv.y) * smoothstep(1.0, 0.82, vUv.y);
+
+                // Real-time directional sun specular glare + warm solar canopy reflection
+                vec3 H = normalize(uSunDir + V);
+                float ndh = max(0.0, dot(N, H));
+                float tightSpec = pow(ndh, 42.0) * 0.62;
+                float broadGlare = pow(ndh, 7.0) * 0.18;
+
+                // Subtle diagonal canopy reflection sheen streak when sun grazes the glass
+                float sunFacing = max(0.0, dot(N, uSunDir));
+                float streak = exp(-abs((vUv.x * 0.85 + vUv.y * 0.55) - 0.72) * 14.0) * sunFacing * 0.16;
+
+                vec3 col = uTintColor * (fresnel * 0.22 + 0.025)
+                         + uSunColor * (tightSpec + broadGlare + streak);
+                float alpha = clamp((fresnel * 0.24 + tightSpec * 0.85 + broadGlare * 0.65 + streak + 0.025) * edgeMask, 0.0, 0.52);
+                gl_FragColor = vec4(col, alpha);
+              }
+            `,
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+            fog: false,
+          });
+          this.canopyGlassMat = glassMat;
+
+          const glassGroup = new THREE.Group();
+          glassGroup.name = 'cockpit_canopy_glass';
+
+          // Upper-front windshield glass pane
+          const topGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 1.25), glassMat);
+          topGlass.position.set(0, 0.42, -1.24);
+          topGlass.rotation.x = 0.52;
+          topGlass.renderOrder = 2;
+          glassGroup.add(topGlass);
+
+          // Left & right angled side-canopy glass panes (fill upper-left & upper-right openings)
+          for (const side of [-1, 1]) {
+            const sideGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.05), glassMat);
+            sideGlass.position.set(side * 1.08, 0.24, -0.62);
+            sideGlass.rotation.set(0.14, side * (-Math.PI / 2 + 0.28), side * -0.18);
+            sideGlass.renderOrder = 2;
+            glassGroup.add(sideGlass);
+          }
+
+          this.playerRig.cockpitGroup.add(glassGroup);
+
           progress[2] = 1;
           emitProgress('COCKPIT ONLINE');
           resolve();
@@ -976,6 +1128,15 @@ export class SpaceScene {
       this.rimLight.intensity = 0.68;
       this.keyLight.target.position.set(0, 0, 0);
       this.keyLight.target.updateMatrixWorld();
+    }
+
+    if (this.canopyGlassMat) {
+      (this.canopyGlassMat.uniforms.uSunDir.value as THREE.Vector3)
+        .copy(this.sunPos)
+        .normalize();
+      (this.canopyGlassMat.uniforms.uSunColor.value as THREE.Color).setHex(
+        isCity ? 0xffa65c : isDesert ? 0xfff0c2 : 0xffe8b8,
+      );
     }
   }
 
