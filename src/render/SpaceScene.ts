@@ -81,7 +81,7 @@ export class SpaceScene {
   constructor() {
     this.scene = new THREE.Scene();
     this.fogRef = new THREE.FogExp2(0x0b152b, 0.00046);
-    this.desertFogRef = new THREE.FogExp2(0xdab789, 0.00062);
+    this.desertFogRef = new THREE.FogExp2(0xdab789, 0.00024);
     this.scene.fog = this.fogRef;
 
     this.spaceBackdrop = new THREE.Group();

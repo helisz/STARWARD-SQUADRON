@@ -1026,7 +1026,7 @@ export class Simulation {
 
     if (this.stageId === 'desert') {
       // Soft bounce perimeter walls (warns & pushes player back without damage)
-      const warnMargin = 38;
+      const warnMargin = 85;
       let hitWall = false;
       if (this.playerPos.x > DESERT_ARENA_X - warnMargin) {
         this.boundaryWarning = 'BOUNDARY WARNING';
@@ -1061,7 +1061,7 @@ export class Simulation {
       }
 
       // Upper sky ceiling soft bounce
-      if (this.playerPos.y > DESERT_MAX_ALT - 22) {
+      if (this.playerPos.y > DESERT_MAX_ALT - 38) {
         this.boundaryWarning = 'ALTITUDE LIMIT';
         if (this.playerPos.y > DESERT_MAX_ALT) {
           this.playerPos.y = DESERT_MAX_ALT;

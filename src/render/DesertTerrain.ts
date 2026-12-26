@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
-export const DESERT_ARENA_X = 285;
-export const DESERT_ARENA_Z = 285;
-export const DESERT_MAX_ALT = 158;
+export const DESERT_ARENA_X = 920;
+export const DESERT_ARENA_Z = 920;
+export const DESERT_MAX_ALT = 380;
 export const DESERT_GROUND_CLEARANCE = 3.4;
 
 /**
@@ -12,25 +12,25 @@ export const DESERT_GROUND_CLEARANCE = 3.4;
  */
 export function getDesertHeight(x: number, z: number): number {
   const base =
-    Math.sin(x * 0.0115 + 0.4) * Math.cos(z * 0.0098 - 0.3) * 7.5 +
-    Math.sin(x * 0.024 - z * 0.019) * 3.8 +
-    Math.cos(x * 0.0065 + z * 0.0072 + 1.2) * 5.2;
+    Math.sin(x * 0.0046 + 0.4) * Math.cos(z * 0.0042 - 0.3) * 18.0 +
+    Math.sin(x * 0.0105 - z * 0.0085) * 8.5 +
+    Math.cos(x * 0.0028 + z * 0.0031 + 1.2) * 12.0;
 
-  // Sharp wind-carved dune ridge feel
-  const ridge = Math.abs(Math.sin(x * 0.014 + z * 0.008 + Math.sin(z * 0.009) * 1.4));
-  const duneCrest = (1 - ridge) * 4.2;
+  // Sweeping wind-carved dune ridge feel across the wide canyon
+  const ridge = Math.abs(Math.sin(x * 0.0058 + z * 0.0034 + Math.sin(z * 0.0036) * 1.4));
+  const duneCrest = (1 - ridge) * 10.5;
 
   // Flatten slightly along the center approach corridor for clean spawn sightlines
   const centerDist = Math.hypot(x * 0.85, z * 0.55);
-  const centerFlatten = Math.min(1, Math.max(0.28, centerDist / 160));
+  const centerFlatten = Math.min(1, Math.max(0.28, centerDist / 380));
 
   // Rise into tall distant dunes outside the playable canyon perimeter
-  const edgeX = Math.max(0, Math.abs(x) - 295);
-  const edgeZ = Math.max(0, Math.abs(z) - 295);
+  const edgeX = Math.max(0, Math.abs(x) - 940);
+  const edgeZ = Math.max(0, Math.abs(z) - 940);
   const edgeDist = Math.hypot(edgeX, edgeZ);
-  const outerRise = Math.pow(Math.min(edgeDist, 420) / 420, 1.55) * 95;
+  const outerRise = Math.pow(Math.min(edgeDist, 1200) / 1200, 1.55) * 185;
 
-  return -24 + (base + duneCrest) * centerFlatten + outerRise;
+  return -32 + (base + duneCrest) * centerFlatten + outerRise;
 }
 
 /** Generate a seamless rippled desert sand texture (512x512). */
@@ -70,7 +70,7 @@ export function createDesertSandTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(22, 22);
+  tex.repeat.set(56, 56);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -172,7 +172,7 @@ export function buildDesertEnvironment(): DesertEnvironment {
   // 1. Daylight desert sky dome
   const skyTex = createDesertSkyTexture();
   const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(5200, 32, 20),
+    new THREE.SphereGeometry(6800, 32, 20),
     new THREE.MeshBasicMaterial({
       map: skyTex,
       side: THREE.BackSide,
@@ -222,9 +222,9 @@ export function buildDesertEnvironment(): DesertEnvironment {
   haloB.position.copy(sunBPos);
   group.add(haloB);
 
-  // 3. Rolling sand dune terrain mesh
-  const terrainSize = 1850;
-  const segs = 120;
+  // 3. Rolling sand dune terrain mesh (3.2x wider for sweeping canyon combat)
+  const terrainSize = 5600;
+  const segs = 148;
   const geo = new THREE.PlaneGeometry(terrainSize, terrainSize, segs, segs);
   geo.rotateX(-Math.PI / 2);
 
@@ -241,7 +241,7 @@ export function buildDesertEnvironment(): DesertEnvironment {
     const vy = getDesertHeight(vx, vz);
     pos.setY(i, vy);
 
-    const t = Math.max(0, Math.min(1, (vy + 26) / 36));
+    const t = Math.max(0, Math.min(1, (vy + 42) / 96));
     if (t < 0.5) tmpC.lerpColors(cLow, cMid, t * 2);
     else tmpC.lerpColors(cMid, cHigh, (t - 0.5) * 2);
     colors[i * 3] = tmpC.r;
@@ -263,7 +263,7 @@ export function buildDesertEnvironment(): DesertEnvironment {
   );
   group.add(terrain);
 
-  // 4. Canyon cliffs & rocky mesas ringing the combat corridor
+  // 4. Canyon cliffs & rocky mesas ringing the wide combat basin
   const rockTex = createSandstoneTexture();
   const rockMat = new THREE.MeshStandardMaterial({
     map: rockTex,
@@ -277,31 +277,34 @@ export function buildDesertEnvironment(): DesertEnvironment {
     const vx = cp.getX(i);
     const vy = cp.getY(i);
     const vz = cp.getZ(i);
-    // Flatten tops & step ledges for sandstone cliff feel
     const step = 0.88 + 0.16 * Math.sin(vx * 3.1 + vz * 2.4) + 0.08 * Math.cos(vy * 6.0);
     cp.setXYZ(i, vx * step, vy * (vy > 0.3 ? 0.72 : 1.0) * step, vz * step);
   }
   cliffGeo.computeVertexNormals();
 
-  // Place sculpted cliff clusters around the canyon walls (outside the main flight lane)
+  // Grand sandstone mesas lining the 3.2x perimeter
   const cliffPlacements: { x: number; z: number; sx: number; sy: number; sz: number; ry: number }[] = [
     // Left (west) canyon wall
-    { x: -240, z: -110, sx: 62, sy: 48, sz: 54, ry: 0.3 },
-    { x: -275, z: -20, sx: 58, sy: 56, sz: 62, ry: 1.1 },
-    { x: -265, z: 95, sx: 68, sy: 52, sz: 58, ry: 2.2 },
-    { x: -225, z: -210, sx: 70, sy: 44, sz: 50, ry: 0.7 },
-    { x: -175, z: -275, sx: 60, sy: 42, sz: 46, ry: 1.8 },
+    { x: -780, z: -360, sx: 145, sy: 108, sz: 128, ry: 0.3 },
+    { x: -860, z: -60, sx: 138, sy: 122, sz: 145, ry: 1.1 },
+    { x: -820, z: 310, sx: 162, sy: 112, sz: 138, ry: 2.2 },
+    { x: -740, z: -680, sx: 168, sy: 96, sz: 120, ry: 0.7 },
+    { x: -520, z: -870, sx: 148, sy: 92, sz: 116, ry: 1.8 },
     // Right (east) canyon wall
-    { x: 245, z: -85, sx: 64, sy: 52, sz: 52, ry: 0.9 },
-    { x: 270, z: 25, sx: 60, sy: 60, sz: 60, ry: 2.5 },
-    { x: 260, z: 125, sx: 66, sy: 48, sz: 56, ry: 1.4 },
-    { x: 235, z: 225, sx: 72, sy: 45, sz: 54, ry: 0.2 },
+    { x: 785, z: -280, sx: 152, sy: 116, sz: 124, ry: 0.9 },
+    { x: 860, z: 80, sx: 142, sy: 128, sz: 140, ry: 2.5 },
+    { x: 825, z: 395, sx: 156, sy: 105, sz: 132, ry: 1.4 },
+    { x: 735, z: 720, sx: 170, sy: 98, sz: 128, ry: 0.2 },
     // Rear (south) canyon ridge
-    { x: -120, z: 295, sx: 75, sy: 44, sz: 52, ry: 0.5 },
-    { x: 110, z: 305, sx: 80, sy: 46, sz: 56, ry: 2.1 },
+    { x: -390, z: 920, sx: 185, sy: 102, sz: 135, ry: 0.5 },
+    { x: 350, z: 940, sx: 192, sy: 108, sz: 142, ry: 2.1 },
     // Distant rock spires
-    { x: -340, z: -310, sx: 75, sy: 62, sz: 68, ry: 0.6 },
-    { x: 350, z: -250, sx: 70, sy: 54, sz: 64, ry: 1.9 },
+    { x: -1120, z: -980, sx: 190, sy: 145, sz: 172, ry: 0.6 },
+    { x: 1140, z: -810, sx: 182, sy: 132, sz: 164, ry: 1.9 },
+    { x: 120, z: -980, sx: 165, sy: 118, sz: 145, ry: 1.2 },
+    // Mid-arena dramatic landmark mesas (plenty of clearance around them)
+    { x: -460, z: -260, sx: 88, sy: 70, sz: 78, ry: 0.8 },
+    { x: 510, z: 240, sx: 92, sy: 74, sz: 82, ry: 2.4 },
   ];
 
   const cliffMesh = new THREE.InstancedMesh(cliffGeo, rockMat, cliffPlacements.length);
@@ -317,7 +320,7 @@ export function buildDesertEnvironment(): DesertEnvironment {
   cliffMesh.instanceMatrix.needsUpdate = true;
   group.add(cliffMesh);
 
-  // 5. Two iconic natural sandstone arches (left-mid & right-mid like the reference image)
+  // 5. Three monumental natural sandstone arches
   const addRockArch = (x: number, z: number, radius: number, tube: number, rotY: number) => {
     const archGeo = new THREE.TorusGeometry(radius, tube, 8, 22, Math.PI * 1.12);
     const ap = archGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -325,29 +328,30 @@ export function buildDesertEnvironment(): DesertEnvironment {
       const vx = ap.getX(i);
       const vy = ap.getY(i);
       const vz = ap.getZ(i);
-      const wobble = 1 + 0.14 * Math.sin(vx * 0.15 + vz * 0.21) + 0.08 * Math.cos(vy * 0.22);
+      const wobble = 1 + 0.14 * Math.sin(vx * 0.08 + vz * 0.11) + 0.08 * Math.cos(vy * 0.12);
       ap.setXYZ(i, vx * wobble, vy * wobble, vz * wobble);
     }
     archGeo.computeVertexNormals();
     const arch = new THREE.Mesh(archGeo, rockMat);
     const gy = getDesertHeight(x, z);
-    arch.position.set(x, gy - 4, z);
+    arch.position.set(x, gy - 8, z);
     arch.rotation.set(0, rotY, -0.06);
     group.add(arch);
   };
-  addRockArch(195, -135, 36, 9.5, -0.45);
-  addRockArch(-145, -210, 42, 10.5, 0.35);
+  addRockArch(520, -340, 88, 21, -0.45);
+  addRockArch(-460, -560, 102, 24, 0.35);
+  addRockArch(-540, 320, 84, 20, 0.9);
 
-  // 6. Scattered foreground/midground boulders + dry desert shrubs (InstancedMesh)
-  const boulderCount = 46;
+  // 6. Scattered boulders + dry desert shrubs across the wide basin (InstancedMesh)
+  const boulderCount = 96;
   const boulderMesh = new THREE.InstancedMesh(cliffGeo, rockMat, boulderCount);
   for (let i = 0; i < boulderCount; i += 1) {
     const angle = (i / boulderCount) * Math.PI * 2 + Math.sin(i * 3.1) * 0.3;
-    const dist = 135 + ((i * 57) % 165);
+    const dist = 260 + ((i * 137) % 690);
     const bx = Math.cos(angle) * dist;
     const bz = Math.sin(angle) * dist;
     const by = getDesertHeight(bx, bz);
-    const s = 4.5 + ((i * 19) % 11);
+    const s = 9.0 + ((i * 23) % 24);
     dummy.position.set(bx, by + s * 0.25, bz);
     dummy.rotation.set((i % 5) * 0.2, i * 1.1, (i % 3) * 0.15);
     dummy.scale.set(s * 1.25, s * 0.72, s);
@@ -363,15 +367,15 @@ export function buildDesertEnvironment(): DesertEnvironment {
     roughness: 0.98,
     metalness: 0.0,
   });
-  const shrubCount = 54;
+  const shrubCount = 120;
   const shrubMesh = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubCount);
   for (let i = 0; i < shrubCount; i += 1) {
     const angle = (i / shrubCount) * Math.PI * 2 + i * 0.41;
-    const dist = 80 + ((i * 43) % 210);
+    const dist = 160 + ((i * 119) % 740);
     const sx = Math.cos(angle) * dist;
     const sz = Math.sin(angle) * dist;
     const sy = getDesertHeight(sx, sz);
-    const sc = 1.6 + ((i * 7) % 18) * 0.14;
+    const sc = 2.4 + ((i * 7) % 22) * 0.18;
     dummy.position.set(sx, sy + sc * 0.4, sz);
     dummy.rotation.set(0, i * 0.9, 0);
     dummy.scale.set(sc * 1.4, sc * 0.65, sc * 1.2);
@@ -383,11 +387,12 @@ export function buildDesertEnvironment(): DesertEnvironment {
 
   // 7. Static desert outpost landmark (purely decorative — does NOT fire!)
   const outpost = new THREE.Group();
-  const opX = -158;
-  const opZ = -125;
+  const opX = -280;
+  const opZ = -240;
   const opY = getDesertHeight(opX, opZ);
   outpost.position.set(opX, opY, opZ);
   outpost.rotation.y = 0.42;
+  outpost.scale.setScalar(1.45);
 
   const adobeMat = new THREE.MeshStandardMaterial({
     color: 0xb99d79,
@@ -441,11 +446,12 @@ export function buildDesertEnvironment(): DesertEnvironment {
 
   // 8. Anchor where the crashed Dreadnought GLB clone gets mounted diagonally in the far sand dunes
   const wreckAnchor = new THREE.Group();
-  const wx = 205;
-  const wz = -395;
+  const wx = 580;
+  const wz = -1120;
   const wy = getDesertHeight(wx, wz);
-  wreckAnchor.position.set(wx, wy + 8, wz);
+  wreckAnchor.position.set(wx, wy + 24, wz);
   wreckAnchor.rotation.set(-0.28, -0.82, 0.12);
+  wreckAnchor.scale.setScalar(1.95);
   group.add(wreckAnchor);
 
   // 9. Lightweight grounded contact shadow disc for the player ship
