@@ -421,6 +421,8 @@ export class Simulation {
     this.boundaryWarning = '';
     this.groundBounceCooldown = 0;
     this.space.setTheme(stageId);
+    const capY = stageId === 'desert' ? Math.max(105, getDesertHeight(60, -320) + 125) : -18;
+    this.space.capitalShip.position.set(60, capY, -320);
   }
 
   public getStage(): StageId {
@@ -492,7 +494,11 @@ export class Simulation {
    */
   public retryCurrentStage(): void {
     this.playerPos.set(0, this.stageId === 'desert' ? 24 : 8, 95);
-    this.space.capitalShip.position.set(60, this.stageId === 'desert' ? 66 : -18, -320);
+    this.space.capitalShip.position.set(
+      60,
+      this.stageId === 'desert' ? Math.max(105, getDesertHeight(60, -320) + 125) : -18,
+      -320,
+    );
     this.boundaryWarning = '';
     this.groundBounceCooldown = 0;
     this.playerVel.set(0, 0, -45);
@@ -673,7 +679,14 @@ export class Simulation {
   }
 
   public resetRun(): void {
-    this.playerPos.set(0, 8, 95);
+    this.playerPos.set(0, this.stageId === 'desert' ? 28 : 8, 95);
+    this.space.capitalShip.position.set(
+      60,
+      this.stageId === 'desert' ? Math.max(105, getDesertHeight(60, -320) + 125) : -18,
+      -320,
+    );
+    this.boundaryWarning = '';
+    this.groundBounceCooldown = 0;
     this.playerVel.set(0, 0, -45);
     this.playerQuat.identity();
     this.throttle = 0.55;
@@ -1121,42 +1134,24 @@ export class Simulation {
       }
     }
 
-    // Dreadnought flagship oriented wedge collision (matches actual GLB bounds: L=210, W=122, H=55)
-    {
+    // Dreadnought flagship exact triangle-surface collision (follows actual GLB hull with zero air wall)
+    if (this.space.capitalCollider) {
       const cap = this.space.capitalShip;
       this.tmpQuatA.copy(cap.quaternion).invert();
       this.tmpVecA.subVectors(this.playerPos, cap.position).applyQuaternion(this.tmpQuatA);
-      const lx = this.tmpVecA.x;
-      const ly = this.tmpVecA.y;
-      const lz = this.tmpVecA.z;
-      const pad = 4.2;
-      if (lz > -105 - pad && lz < 105 + pad) {
-        const t = Math.max(0, Math.min(1, (lz + 105) / 210));
-        const halfW = 7.5 + t * 54.0 + pad;
-        const yMin = -27.5 - pad;
-        const yMax = -13.0 + t * 26.0 + pad;
-        // Raised bridge superstructure box at stern
-        const inBridge = lz > 72 - pad && lz < 100 + pad && Math.abs(lx) < 19 + pad && ly > 8 && ly < 28 + pad;
-        const inWedge = Math.abs(lx) < halfW && ly > yMin && ly < yMax;
-        if (inWedge || inBridge) {
-          // Push out along the shallowest penetration axis
-          const dx = halfW - Math.abs(lx);
-          const dyTop = (inBridge ? 28 + pad : yMax) - ly;
-          const dyBot = ly - yMin;
-          if (dyTop <= dx && dyTop <= dyBot) {
-            this.tmpVecA.y += dyTop + 1.0;
-          } else if (dyBot <= dx) {
-            this.tmpVecA.y -= dyBot + 1.0;
-          } else {
-            this.tmpVecA.x += (lx >= 0 ? 1 : -1) * (dx + 1.0);
-          }
-          this.tmpVecA.applyQuaternion(cap.quaternion).add(cap.position);
-          this.playerPos.copy(this.tmpVecA);
-          this.speed = Math.max(18, this.speed * 0.55);
-          this.triggerShake(0.22, 0.55);
-          if (this.rollTimer <= 0) {
-            this.damagePlayer(10);
-          }
+      const res = this.space.capitalCollider.resolveSphere(
+        this.tmpVecA.x,
+        this.tmpVecA.y,
+        this.tmpVecA.z,
+        2.8,
+      );
+      if (res.hit) {
+        this.tmpVecA.set(res.x, res.y, res.z).applyQuaternion(cap.quaternion).add(cap.position);
+        this.playerPos.copy(this.tmpVecA);
+        this.speed = Math.max(18, this.speed * 0.62);
+        this.triggerShake(0.22, 0.55);
+        if (this.rollTimer <= 0) {
+          this.damagePlayer(10);
         }
       }
     }

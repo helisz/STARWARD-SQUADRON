@@ -6,6 +6,7 @@ import {
   getDesertHeight,
   type DesertEnvironment,
 } from './DesertTerrain';
+import { LocalMeshCollider } from './MeshCollider';
 import { createTexturePack, type TexturePack } from './ProceduralTextures';
 import {
   createCapitalShip,
@@ -37,6 +38,7 @@ export class SpaceScene {
   public readonly playerRig: PlayerShipRig;
   public readonly capitalRig: CapitalShipRig;
   public readonly capitalShip: THREE.Group;
+  public capitalCollider: LocalMeshCollider | null = null;
   public readonly asteroids: AsteroidData[] = [];
   public readonly sunPos = new THREE.Vector3(2170, 1190, -2730);
   public readonly wingTipLocals: THREE.Vector3[] = [
@@ -579,6 +581,7 @@ export class SpaceScene {
           }
 
           this.capitalRig.group.add(model);
+          this.capitalCollider = new LocalMeshCollider(model, this.capitalRig.group);
 
           // Option A: Classic 3 Giant Main + 4 Flanking Secondary Thrusters embedded flush in the V-shaped stern
           const nozzleMetal = new THREE.MeshStandardMaterial({
