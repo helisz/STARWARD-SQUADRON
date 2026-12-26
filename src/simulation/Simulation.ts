@@ -283,6 +283,8 @@ export class Simulation {
   private stageId: StageId = 'space';
   private boundaryWarning = '';
   private groundBounceCooldown = 0;
+  private levelTimer = 0;
+  private readonly levelTargetQuat = new THREE.Quaternion();
   private cityTurrets: {
     id: number;
     rig: CityTurretRig;
@@ -434,7 +436,7 @@ export class Simulation {
   }
 
   private getStageCapitalY(stageId: StageId): number {
-    if (stageId === 'city') return 225;
+    if (stageId === 'city') return 265;
     if (stageId === 'desert') return Math.max(105, getDesertHeight(60, -320) + 125);
     return -18;
   }
@@ -475,6 +477,20 @@ export class Simulation {
 
   public getStage(): StageId {
     return this.stageId;
+  }
+
+  /** Smoothly levels aircraft pitch & roll parallel to the horizon while preserving heading. */
+  public triggerLevelHorizon(): void {
+    this.tmpForward.set(0, 0, -1).applyQuaternion(this.playerQuat);
+    const horizLen = Math.hypot(this.tmpForward.x, this.tmpForward.z);
+    if (horizLen > 0.001) {
+      const yaw = Math.atan2(-this.tmpForward.x, -this.tmpForward.z);
+      this.levelTargetQuat.setFromAxisAngle(this.axisY, yaw);
+    } else {
+      this.levelTargetQuat.identity();
+    }
+    this.levelTimer = 0.52;
+    this.audio.playViewToggle(false);
   }
 
   public updateSettings(settings: GameSettings): void {
@@ -1045,17 +1061,58 @@ export class Simulation {
       }
     }
 
-    // Steering (locked during 2.0s Somersault loop so the arc stays clean)
+    // Steering (Ace Combat NOVICE vs EXPERT + Horizon Auto-Level)
     if (!isBackflipLoop) {
       const sens = this.settings.sensitivity;
       const invertSign = this.settings.invertY ? -1 : 1;
       const turnRate = (1.58 + (this.driftActive ? 0.55 : 0)) * energy.eng * (0.9 + 0.1 * this.upgSpeedMult);
-      const yawDelta = -input.yaw * turnRate * sens * dt;
-      const pitchDelta = input.pitch * turnRate * sens * invertSign * dt;
+      const hasSteerInput = Math.abs(input.yaw) > 0.12 || Math.abs(input.pitch) > 0.12;
 
-      this.tmpQuatA.setFromAxisAngle(this.axisY, yawDelta);
-      this.tmpQuatB.setFromAxisAngle(this.axisX, pitchDelta);
-      this.playerQuat.multiply(this.tmpQuatA).multiply(this.tmpQuatB).normalize();
+      if (this.levelTimer > 0) {
+        if (hasSteerInput) {
+          this.levelTimer = 0;
+        } else {
+          this.levelTimer = Math.max(0, this.levelTimer - dt);
+          this.playerQuat.slerp(this.levelTargetQuat, Math.min(1, dt * 11));
+          if (this.levelTimer === 0) {
+            this.playerQuat.copy(this.levelTargetQuat);
+          }
+        }
+      }
+
+      if (this.levelTimer <= 0) {
+        if (this.settings.flightMode === 'expert') {
+          // Ace Combat EXPERT: horizontal input rolls 360° around local Z; vertical input pitches around local X
+          const rollRate = (2.35 + (this.driftActive ? 0.45 : 0)) * energy.eng * (0.9 + 0.1 * this.upgSpeedMult);
+          const rollDelta = -input.yaw * rollRate * sens * dt;
+          const pitchDelta = input.pitch * turnRate * 1.15 * sens * invertSign * dt;
+
+          this.tmpQuatA.setFromAxisAngle(this.axisZ, rollDelta);
+          this.tmpQuatB.setFromAxisAngle(this.axisX, pitchDelta);
+          this.playerQuat.multiply(this.tmpQuatA).multiply(this.tmpQuatB).normalize();
+        } else {
+          // Ace Combat NOVICE: horizontal input turns around world Y (horizon-stabilized), vertical pitches & auto-levels roll
+          const yawDelta = -input.yaw * turnRate * sens * dt;
+          const pitchDelta = input.pitch * turnRate * sens * invertSign * dt;
+
+          this.tmpQuatA.setFromAxisAngle(this.axisY, yawDelta);
+          this.playerQuat.premultiply(this.tmpQuatA);
+          this.tmpQuatB.setFromAxisAngle(this.axisX, pitchDelta);
+          this.playerQuat.multiply(this.tmpQuatB).normalize();
+
+          // Gently auto-level wings parallel to the horizon in NOVICE mode
+          this.tmpForward.set(0, 0, -1).applyQuaternion(this.playerQuat);
+          const horiz = Math.hypot(this.tmpForward.x, this.tmpForward.z);
+          if (horiz > 0.15) {
+            const clampedPitch = Math.max(-1.28, Math.min(1.28, Math.atan2(this.tmpForward.y, horiz)));
+            const heading = Math.atan2(-this.tmpForward.x, -this.tmpForward.z);
+            this.tmpQuatA.setFromAxisAngle(this.axisY, heading);
+            this.tmpQuatB.setFromAxisAngle(this.axisX, clampedPitch);
+            this.tmpQuatA.multiply(this.tmpQuatB);
+            this.playerQuat.slerp(this.tmpQuatA, Math.min(1, dt * 6.5));
+          }
+        }
+      }
     }
 
     this.tmpForward.set(0, 0, -1).applyQuaternion(this.playerQuat);
@@ -2637,7 +2694,8 @@ export class Simulation {
 
     // +Z points toward the chase camera behind the ship:
     // positive rotation.z dips the LEFT wing, negative dips the RIGHT wing.
-    const targetBank = -yawInput * 0.44;
+    // In EXPERT mode playerQuat already rolls directly, so skip artificial visual banking.
+    const targetBank = this.settings.flightMode === 'expert' ? 0 : -yawInput * 0.44;
     this.currentBank += (targetBank - this.currentBank) * 0.16;
     const isRolling = this.rollTimer > 0;
     this.space.playerRig.hullGroup.rotation.z =

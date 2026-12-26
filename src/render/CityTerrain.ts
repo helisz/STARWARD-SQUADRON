@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export const CITY_ARENA_X = 920;
 export const CITY_ARENA_Z = 920;
-export const CITY_MAX_ALT = 440;
+export const CITY_MAX_ALT = 480;
 export const CITY_GROUND_Y = -40;
 export const CITY_GROUND_CLEARANCE = 3.4;
 
@@ -32,6 +32,7 @@ interface TrafficCar {
   speed: number;
   dir: number;
   limit: number;
+  len: number;
 }
 
 export interface CityEnvironment {
@@ -52,19 +53,19 @@ function createDuskSkyTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
 
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0.0, '#1c1833'); // Deep twilight indigo zenith
-  grad.addColorStop(0.24, '#3d2645'); // Dusky violet
-  grad.addColorStop(0.41, '#8c444a'); // Crimson-rose sunset band
-  grad.addColorStop(0.51, '#e07b42'); // Burning sunset orange
-  grad.addColorStop(0.57, '#f7b35b'); // Bright golden horizon glow
-  grad.addColorStop(0.67, '#6b3a44'); // City smog haze below horizon
-  grad.addColorStop(1.0, '#1b1424'); // Deep city trench floor
+  grad.addColorStop(0.0, '#1c1833');
+  grad.addColorStop(0.24, '#3d2645');
+  grad.addColorStop(0.41, '#8c444a');
+  grad.addColorStop(0.51, '#e07b42');
+  grad.addColorStop(0.57, '#f7b35b');
+  grad.addColorStop(0.67, '#6b3a44');
+  grad.addColorStop(1.0, '#2a1d30');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
   // Soft dusk cloud streaks
   for (let i = 0; i < 26; i += 1) {
-    const cx = ((i * 197) % w);
+    const cx = (i * 197) % w;
     const cy = h * (0.28 + ((i * 37) % 24) * 0.01);
     const rw = 110 + ((i * 53) % 160);
     const rh = 16 + ((i * 19) % 24);
@@ -105,23 +106,21 @@ function createBuildingTextures(): { map: THREE.CanvasTexture; emissiveMap: THRE
   emCanvas.height = h;
   const eCtx = emCanvas.getContext('2d')!;
 
-  // Armored durasteel paneling base
-  dCtx.fillStyle = '#4e4850';
+  dCtx.fillStyle = '#5a525c';
   dCtx.fillRect(0, 0, w, h);
   eCtx.fillStyle = '#000000';
   eCtx.fillRect(0, 0, w, h);
 
   // Vertical structural ribs & panel seams
   for (let x = 0; x < w; x += 32) {
-    dCtx.fillStyle = x % 64 === 0 ? '#3a343d' : '#5d555e';
+    dCtx.fillStyle = x % 64 === 0 ? '#3e3842' : '#6c636e';
     dCtx.fillRect(x, 0, 5, h);
   }
   for (let y = 0; y < h; y += 32) {
-    dCtx.fillStyle = '#38323a';
+    dCtx.fillStyle = '#3b353e';
     dCtx.fillRect(0, y, w, 3);
   }
 
-  // Deterministic lit office/hab windows
   let seed = 1337;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -130,24 +129,20 @@ function createBuildingTextures(): { map: THREE.CanvasTexture; emissiveMap: THRE
 
   for (let row = 0; row < 48; row += 1) {
     const wy = row * 10 + 4;
-    if (row % 8 === 0) continue; // Mechanical floor gap
+    if (row % 8 === 0) continue;
     for (let col = 0; col < 16; col += 1) {
       const wx = col * 16 + 4;
-      if (col % 4 === 0) continue; // Structural pillar
+      if (col % 4 === 0) continue;
       const r = rand();
-      if (r < 0.42) {
-        const warm = r < 0.34;
-        const colStr = warm
-          ? r < 0.18
-            ? '#ffd27a'
-            : '#ffae52'
-          : '#8ce2ff';
+      if (r < 0.44) {
+        const warm = r < 0.35;
+        const colStr = warm ? (r < 0.18 ? '#ffd27a' : '#ffae52') : '#8ce2ff';
         dCtx.fillStyle = colStr;
         dCtx.fillRect(wx, wy, 9, 5);
         eCtx.fillStyle = colStr;
         eCtx.fillRect(wx, wy, 9, 5);
       } else {
-        dCtx.fillStyle = '#24222c';
+        dCtx.fillStyle = '#25232e';
         dCtx.fillRect(wx, wy, 9, 5);
       }
     }
@@ -168,45 +163,102 @@ function createBuildingTextures(): { map: THREE.CanvasTexture; emissiveMap: THRE
   return { map, emissiveMap };
 }
 
-/** Generate a dark lower-level city avenue grid texture with glowing street lanes. */
-function createCityGroundTexture(): THREE.CanvasTexture {
+/**
+ * Generate a rich, clearly visible illuminated Coruscant ground deck (both diffuse & emissive)
+ * with bright multi-lane avenues, glowing intersection plazas, and lit lower-city blocks
+ * so the ground is unmistakably solid and never blends into dark fog.
+ */
+function createCityGroundTextures(): { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture } {
   const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
+  const diffCanvas = document.createElement('canvas');
+  diffCanvas.width = size;
+  diffCanvas.height = size;
+  const dCtx = diffCanvas.getContext('2d')!;
 
-  ctx.fillStyle = '#1d1826';
-  ctx.fillRect(0, 0, size, size);
+  const emCanvas = document.createElement('canvas');
+  emCanvas.width = size;
+  emCanvas.height = size;
+  const eCtx = emCanvas.getContext('2d')!;
 
-  // Dark city blocks
-  ctx.fillStyle = '#2a2233';
-  for (let y = 0; y < size; y += 64) {
-    for (let x = 0; x < size; x += 64) {
-      ctx.fillRect(x + 8, y + 8, 48, 48);
+  // Warm dusk asphalt/duracrete base (clearly visible against buildings & fog)
+  dCtx.fillStyle = '#3a3242';
+  dCtx.fillRect(0, 0, size, size);
+  eCtx.fillStyle = '#181320';
+  eCtx.fillRect(0, 0, size, size);
+
+  // Lower-city block rooftops with subtle lit skylights
+  for (let by = 0; by < size; by += 128) {
+    for (let bx = 0; bx < size; bx += 128) {
+      // Main block foundation
+      dCtx.fillStyle = '#4c4354';
+      dCtx.fillRect(bx + 18, by + 18, 92, 92);
+      dCtx.strokeStyle = '#685b70';
+      dCtx.lineWidth = 2;
+      dCtx.strokeRect(bx + 18, by + 18, 92, 92);
+
+      // Sub-structures & glowing vents
+      dCtx.fillStyle = '#3d3646';
+      dCtx.fillRect(bx + 26, by + 26, 36, 36);
+      dCtx.fillRect(bx + 68, by + 62, 34, 40);
+
+      // Warm plaza lights & cyan landing strips
+      eCtx.fillStyle = '#754e34';
+      eCtx.fillRect(bx + 32, by + 32, 24, 6);
+      eCtx.fillRect(bx + 32, by + 44, 24, 6);
+      eCtx.fillStyle = '#3c8ea8';
+      eCtx.fillRect(bx + 72, by + 70, 24, 4);
+      eCtx.fillRect(bx + 72, by + 84, 24, 4);
+      dCtx.fillStyle = '#ffb86c';
+      dCtx.fillRect(bx + 32, by + 32, 24, 6);
+      dCtx.fillStyle = '#6fe3ff';
+      dCtx.fillRect(bx + 72, by + 70, 24, 4);
     }
   }
 
-  // Glowing avenue centerlines
-  ctx.strokeStyle = 'rgba(255, 168, 86, 0.42)';
-  ctx.lineWidth = 2;
-  for (let p = 0; p < size; p += 64) {
-    ctx.beginPath();
-    ctx.moveTo(p, 0);
-    ctx.lineTo(p, size);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, p);
-    ctx.lineTo(size, p);
-    ctx.stroke();
+  // Wide illuminated arterial highways (X and Z avenues)
+  for (let p = 0; p < size; p += 128) {
+    // Dark roadway bed
+    dCtx.fillStyle = '#25212c';
+    dCtx.fillRect(p - 14, 0, 28, size);
+    dCtx.fillRect(0, p - 14, size, 28);
+
+    // Bright golden avenue lane dividers & curb streetlamps
+    dCtx.fillStyle = '#ffb85c';
+    eCtx.fillStyle = '#d98c3f';
+    dCtx.fillRect(p - 2, 0, 4, size);
+    eCtx.fillRect(p - 2, 0, 4, size);
+    dCtx.fillRect(0, p - 2, size, 4);
+    eCtx.fillRect(0, p - 2, size, 4);
+
+    // Dashed bright streetlamp dots along both curbs
+    eCtx.fillStyle = '#ffdf9e';
+    dCtx.fillStyle = '#ffe5ad';
+    for (let s = 8; s < size; s += 24) {
+      dCtx.fillRect(p - 13, s, 3, 6);
+      eCtx.fillRect(p - 13, s, 3, 6);
+      dCtx.fillRect(p + 10, s, 3, 6);
+      eCtx.fillRect(p + 10, s, 3, 6);
+
+      dCtx.fillRect(s, p - 13, 6, 3);
+      eCtx.fillRect(s, p - 13, 6, 3);
+      dCtx.fillRect(s, p + 10, 6, 3);
+      eCtx.fillRect(s, p + 10, 6, 3);
+    }
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(28, 28);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const map = new THREE.CanvasTexture(diffCanvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(22, 22);
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const emissiveMap = new THREE.CanvasTexture(emCanvas);
+  emissiveMap.wrapS = THREE.RepeatWrapping;
+  emissiveMap.wrapT = THREE.RepeatWrapping;
+  emissiveMap.repeat.set(22, 22);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+
+  return { map, emissiveMap };
 }
 
 /** Build a single destructible rooftop twin-blaster AA turret rig. */
@@ -228,12 +280,10 @@ function createAATurretRig(x: number, y: number, z: number): CityTurretRig {
   });
   const glowMat = new THREE.MeshBasicMaterial({ color: 0x45ff7c });
 
-  // Armored octagonal rooftop pad
   const pad = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 9.8, 3.0, 8), darkMat);
   pad.position.y = 1.5;
   group.add(pad);
 
-  // Rotating turret head
   const head = new THREE.Group();
   head.position.y = 4.6;
   group.add(head);
@@ -241,12 +291,10 @@ function createAATurretRig(x: number, y: number, z: number): CityTurretRig {
   const body = new THREE.Mesh(new THREE.BoxGeometry(8.4, 5.2, 9.6), baseMat);
   head.add(body);
 
-  // Glowing targeting sensor eye on turret crown
   const eye = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.4, 1.6), glowMat);
   eye.position.set(0, 3.0, -3.5);
   head.add(eye);
 
-  // Pitching twin cannon barrels pointing along -Z
   const barrel = new THREE.Group();
   barrel.position.set(0, 0.8, -3.2);
   head.add(barrel);
@@ -259,7 +307,6 @@ function createAATurretRig(x: number, y: number, z: number): CityTurretRig {
   rightB.position.set(2.1, 0, -5.2);
   barrel.add(leftB, rightB);
 
-  // Green muzzle rings for visual readability at range
   const muzzleGeo = new THREE.CylinderGeometry(0.82, 0.82, 1.2, 8);
   muzzleGeo.rotateX(Math.PI / 2);
   const mL = new THREE.Mesh(muzzleGeo, glowMat);
@@ -277,16 +324,17 @@ function createAATurretRig(x: number, y: number, z: number): CityTurretRig {
   };
 }
 
+type BuildingStyle = 'citadel' | 'ziggurat' | 'cylinder' | 'twin' | 'pad';
+
 /** Builds the Star Wars dusk skyscraper city environment for Operation 03. */
 export function buildCityEnvironment(): CityEnvironment {
   const group = new THREE.Group();
   const colliders: CityColliderBox[] = [];
   const turrets: CityTurretRig[] = [];
 
-  // Low sunset sun in the far horizon
   const sunPos = new THREE.Vector3(1680, 420, -2950);
 
-  // 1. Dusk sky dome
+  // 1. Dusk sky dome + sunset orb
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(6800, 32, 20),
     new THREE.MeshBasicMaterial({
@@ -298,7 +346,6 @@ export function buildCityEnvironment(): CityEnvironment {
   );
   group.add(sky);
 
-  // Glowing sunset orb + warm atmospheric halo
   const sunCore = new THREE.Mesh(
     new THREE.SphereGeometry(190, 24, 16),
     new THREE.MeshBasicMaterial({ color: 0xffe4a8, fog: false }),
@@ -320,37 +367,67 @@ export function buildCityEnvironment(): CityEnvironment {
   sunHalo.position.copy(sunPos);
   group.add(sunHalo);
 
-  // 2. City ground deck (deep glowing avenue grid)
+  // 2. Clearly visible illuminated city ground deck (diffuse + emissive grid & plazas)
+  const { map: groundMap, emissiveMap: groundEmissive } = createCityGroundTextures();
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(5800, 5800),
     new THREE.MeshStandardMaterial({
-      map: createCityGroundTexture(),
-      roughness: 0.85,
-      metalness: 0.15,
+      map: groundMap,
+      emissive: new THREE.Color(0xffcfa0),
+      emissiveMap: groundEmissive,
+      emissiveIntensity: 1.15,
+      roughness: 0.78,
+      metalness: 0.12,
     }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = CITY_GROUND_Y;
   group.add(ground);
 
-  // 3. Skyscraper layout with WIDE spacing for comfortable dogfighting
-  // Grid cells spaced 235m apart so flight alleys between 44-66m wide buildings are ~170-190m wide!
+  // 3. Elevated luminous highway viaducts along the main city avenues
+  const cellStep = 235;
+  const roadMat = new THREE.MeshStandardMaterial({
+    color: 0x2f2a38,
+    emissive: new THREE.Color(0x553828),
+    emissiveIntensity: 0.45,
+    roughness: 0.7,
+    metalness: 0.3,
+  });
+  const roadGlowMat = new THREE.MeshBasicMaterial({ color: 0xffc066 });
+  const hwyLen = 2200;
+  for (const laneIdx of [-2, 0, 2]) {
+    const offset = laneIdx * cellStep + 118;
+    // Z-axis highway
+    const hZ = new THREE.Mesh(new THREE.BoxGeometry(22, 2.2, hwyLen), roadMat);
+    hZ.position.set(offset, CITY_GROUND_Y + 6, 0);
+    const sZ = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.4, hwyLen), roadGlowMat);
+    sZ.position.set(offset, CITY_GROUND_Y + 6.2, 0);
+    // X-axis highway (slightly higher so viaducts cleanly overpass each other)
+    const hX = new THREE.Mesh(new THREE.BoxGeometry(hwyLen, 2.2, 22), roadMat);
+    hX.position.set(0, CITY_GROUND_Y + 14, offset);
+    const sX = new THREE.Mesh(new THREE.BoxGeometry(hwyLen, 2.4, 1.4), roadGlowMat);
+    sX.position.set(0, CITY_GROUND_Y + 14.2, offset);
+    group.add(hZ, sZ, hX, sX);
+  }
+
+  // 4. Five distinct Star Wars / Coruscant building archetypes with dramatic height contrast
   const { map: bMap, emissiveMap: bEmissive } = createBuildingTextures();
   const buildingMat = new THREE.MeshStandardMaterial({
     map: bMap,
-    emissive: new THREE.Color(0xffc988),
+    emissive: new THREE.Color(0xffcf94),
     emissiveMap: bEmissive,
-    emissiveIntensity: 0.95,
-    roughness: 0.62,
-    metalness: 0.35,
+    emissiveIntensity: 1.0,
+    roughness: 0.6,
+    metalness: 0.34,
   });
-
-  const spireMat = new THREE.MeshStandardMaterial({
-    color: 0x3b3642,
-    roughness: 0.5,
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0x423c4a,
+    roughness: 0.48,
     metalness: 0.65,
   });
   const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b3b });
+  const padRingMat = new THREE.MeshBasicMaterial({ color: 0x48e5ff, side: THREE.DoubleSide });
+  const ringDeckMat = new THREE.MeshBasicMaterial({ color: 0xffc86b });
 
   interface TowerSpec {
     x: number;
@@ -358,6 +435,8 @@ export function buildCityEnvironment(): CityEnvironment {
     w: number;
     d: number;
     h: number;
+    style: BuildingStyle;
+    tint: number;
     playable: boolean;
     hasTurret: boolean;
     gridKey: string;
@@ -372,28 +451,62 @@ export function buildCityEnvironment(): CityEnvironment {
     return (seed - 1) / 2147483646;
   };
 
-  const cellStep = 235;
+  const styles: BuildingStyle[] = ['citadel', 'ziggurat', 'cylinder', 'twin', 'pad'];
+  const tints = [0xd8c8be, 0xaab4c8, 0xc9b0a0, 0x9aa4b4, 0xc2b2bc];
+
   for (let gx = -5; gx <= 5; gx += 1) {
     for (let gz = -5; gz <= 5; gz += 1) {
       const baseX = gx * cellStep;
       const baseZ = gz * cellStep;
 
-      // Leave the player spawn lane (x~0, z~95) & Dreadnought core plaza clear
+      // Keep central player spawn avenue open
       if (Math.abs(baseX) < 120 && baseZ > -60 && baseZ < 240) continue;
 
       const isOuter = Math.abs(gx) >= 4 || Math.abs(gz) >= 4;
-      // Sparse organic gaps in inner zone for extra breathing room
-      if (!isOuter && rand() < 0.16) continue;
+      if (!isOuter && rand() < 0.14) continue;
 
-      const jitterX = (rand() - 0.5) * 42;
-      const jitterZ = (rand() - 0.5) * 42;
+      const jitterX = (rand() - 0.5) * 38;
+      const jitterZ = (rand() - 0.5) * 38;
       const x = baseX + jitterX;
       const z = baseZ + jitterZ;
 
-      const w = isOuter ? 62 + rand() * 36 : 44 + rand() * 24;
-      const d = isOuter ? 62 + rand() * 36 : 44 + rand() * 24;
-      // Keep inner towers below y=160 so the Dreadnought hovering at y=225 commands the sky
-      const h = isOuter ? 210 + rand() * 170 : 95 + rand() * 88;
+      // Pick varied architectural archetype & dramatic height tiers
+      const styleIdx = Math.floor(rand() * styles.length);
+      const style: BuildingStyle = isOuter && styleIdx === 4 ? 'citadel' : styles[styleIdx];
+      const tint = tints[Math.floor(rand() * tints.length)];
+
+      let w: number;
+      let d: number;
+      let h: number;
+
+      if (isOuter) {
+        w = 64 + rand() * 40;
+        d = 64 + rand() * 40;
+        h = 180 + rand() * 210; // Dramatic 180-390m skyline rim
+      } else if (style === 'pad') {
+        // Low-rise wide landing-pad deck (creates huge height contrast!)
+        w = 62 + rand() * 22;
+        d = 62 + rand() * 22;
+        h = 38 + rand() * 28; // 38-66m low-rise
+      } else if (style === 'cylinder') {
+        w = 42 + rand() * 18;
+        d = w;
+        h = 95 + rand() * 95; // 95-190m round tower
+      } else if (style === 'ziggurat') {
+        w = 60 + rand() * 22;
+        d = 60 + rand() * 22;
+        h = 110 + rand() * 105; // 110-215m sloped Coruscant monolith
+      } else if (style === 'twin') {
+        w = 64 + rand() * 16;
+        d = 40 + rand() * 14;
+        h = 135 + rand() * 90; // 135-225m twin-spire skyscraper
+      } else {
+        // Citadel stepped needle: wide spread from mid-rise 75m to tall 220m
+        w = 44 + rand() * 24;
+        d = 44 + rand() * 24;
+        const tallRoll = rand();
+        h = tallRoll < 0.35 ? 65 + rand() * 35 : tallRoll < 0.72 ? 115 + rand() * 55 : 175 + rand() * 50;
+      }
 
       const key = `${gx},${gz}`;
       const spec: TowerSpec = {
@@ -402,6 +515,8 @@ export function buildCityEnvironment(): CityEnvironment {
         w,
         d,
         h,
+        style,
+        tint,
         playable: !isOuter,
         hasTurret: false,
         gridKey: key,
@@ -411,14 +526,19 @@ export function buildCityEnvironment(): CityEnvironment {
     }
   }
 
-  // Pick 12 well-spaced inner skyscrapers for active destructible AA turrets
+  // Pick 12 well-spaced inner buildings (preferring flat-topped citadel/pad/ziggurat) for active AA turrets
   const innerCandidates = towers
-    .filter((t) => t.playable && Math.hypot(t.x, t.z + 80) < 640 && Math.hypot(t.x, t.z - 95) > 150)
+    .filter(
+      (t) =>
+        t.playable &&
+        t.style !== 'twin' &&
+        Math.hypot(t.x, t.z + 80) < 660 &&
+        Math.hypot(t.x, t.z - 95) > 150,
+    )
     .sort((a, b) => Math.hypot(a.x, a.z + 60) - Math.hypot(b.x, b.z + 60));
 
   for (let i = 0; i < innerCandidates.length && turrets.length < 12; i += 1) {
     const t = innerCandidates[i];
-    // Ensure turrets aren't clustered right next to each other
     const tooClose = turrets.some((ex) => Math.hypot(ex.worldPos.x - t.x, ex.worldPos.z - t.z) < 210);
     if (tooClose) continue;
     t.hasTurret = true;
@@ -428,77 +548,319 @@ export function buildCityEnvironment(): CityEnvironment {
     turrets.push(rig);
   }
 
-  // Instantiate skyscraper lower shafts, upper setbacks, roof spires, and red nav beacons
-  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-  const baseMesh = new THREE.InstancedMesh(boxGeo, buildingMat, towers.length);
-  const topMesh = new THREE.InstancedMesh(boxGeo, buildingMat, towers.length);
-  const spireGeo = new THREE.CylinderGeometry(0.6, 2.2, 1, 6);
-  const spireMesh = new THREE.InstancedMesh(spireGeo, spireMat, towers.length);
-  const beaconGeo = new THREE.SphereGeometry(2.2, 8, 6);
-  const beaconMesh = new THREE.InstancedMesh(beaconGeo, beaconMat, towers.length);
+  // Collect instances per architectural archetype for fast GPU instancing
+  const boxInstances: { x: number; y: number; z: number; sx: number; sy: number; sz: number; tint: number }[] = [];
+  const zigInstances: { x: number; y: number; z: number; sx: number; sy: number; sz: number; tint: number }[] = [];
+  const cylInstances: { x: number; y: number; z: number; sx: number; sy: number; sz: number; tint: number }[] = [];
+  const spireInstances: { x: number; y: number; z: number; h: number }[] = [];
+  const beaconInstances: { x: number; y: number; z: number }[] = [];
+
+  for (const t of towers) {
+    const roofY = CITY_GROUND_Y + t.h;
+
+    if (t.style === 'citadel') {
+      const h1 = t.h * 0.56;
+      const h2 = t.h * 0.30;
+      const h3 = t.h * 0.14;
+      boxInstances.push({ x: t.x, y: CITY_GROUND_Y + h1 * 0.5, z: t.z, sx: t.w, sy: h1, sz: t.d, tint: t.tint });
+      boxInstances.push({
+        x: t.x,
+        y: CITY_GROUND_Y + h1 + h2 * 0.5,
+        z: t.z,
+        sx: t.w * 0.78,
+        sy: h2,
+        sz: t.d * 0.78,
+        tint: t.tint,
+      });
+      boxInstances.push({
+        x: t.x,
+        y: CITY_GROUND_Y + h1 + h2 + h3 * 0.5,
+        z: t.z,
+        sx: t.w * 0.54,
+        sy: h3,
+        sz: t.d * 0.54,
+        tint: t.tint,
+      });
+      if (!t.hasTurret) {
+        const sh = 24 + (Math.abs(Math.floor(t.x)) % 28);
+        spireInstances.push({ x: t.x, y: roofY + sh * 0.5, z: t.z, h: sh });
+        beaconInstances.push({ x: t.x, y: roofY + sh + 1.8, z: t.z });
+      }
+      if (t.playable) {
+        colliders.push({
+          minX: t.x - t.w * 0.5,
+          maxX: t.x + t.w * 0.5,
+          minY: CITY_GROUND_Y,
+          maxY: CITY_GROUND_Y + h1,
+          minZ: t.z - t.d * 0.5,
+          maxZ: t.z + t.d * 0.5,
+          kind: 'building',
+        });
+        colliders.push({
+          minX: t.x - t.w * 0.39,
+          maxX: t.x + t.w * 0.39,
+          minY: CITY_GROUND_Y + h1,
+          maxY: roofY,
+          minZ: t.z - t.d * 0.39,
+          maxZ: t.z + t.d * 0.39,
+          kind: 'building',
+        });
+      }
+    } else if (t.style === 'ziggurat') {
+      // Iconic Coruscant tapered monolithic trapezoid
+      zigInstances.push({
+        x: t.x,
+        y: CITY_GROUND_Y + t.h * 0.5,
+        z: t.z,
+        sx: t.w,
+        sy: t.h,
+        sz: t.d,
+        tint: t.tint,
+      });
+      if (!t.hasTurret) {
+        // Crown communications needle
+        const sh = 30;
+        spireInstances.push({ x: t.x, y: roofY + sh * 0.5, z: t.z, h: sh });
+        beaconInstances.push({ x: t.x, y: roofY + sh + 1.8, z: t.z });
+      }
+      if (t.playable) {
+        colliders.push({
+          minX: t.x - t.w * 0.44,
+          maxX: t.x + t.w * 0.44,
+          minY: CITY_GROUND_Y,
+          maxY: CITY_GROUND_Y + t.h * 0.65,
+          minZ: t.z - t.d * 0.44,
+          maxZ: t.z + t.d * 0.44,
+          kind: 'building',
+        });
+        colliders.push({
+          minX: t.x - t.w * 0.28,
+          maxX: t.x + t.w * 0.28,
+          minY: CITY_GROUND_Y + t.h * 0.65,
+          maxY: roofY,
+          minZ: t.z - t.d * 0.28,
+          maxZ: t.z + t.d * 0.28,
+          kind: 'building',
+        });
+      }
+    } else if (t.style === 'cylinder') {
+      cylInstances.push({
+        x: t.x,
+        y: CITY_GROUND_Y + t.h * 0.5,
+        z: t.z,
+        sx: t.w,
+        sy: t.h,
+        sz: t.d,
+        tint: t.tint,
+      });
+      // Glowing golden observation ring deck near the top
+      const ring = new THREE.Mesh(
+        new THREE.CylinderGeometry(t.w * 0.64, t.w * 0.64, 5.5, 12),
+        ringDeckMat,
+      );
+      ring.position.set(t.x, CITY_GROUND_Y + t.h * 0.82, t.z);
+      group.add(ring);
+
+      if (!t.hasTurret) {
+        const sh = 20;
+        spireInstances.push({ x: t.x, y: roofY + sh * 0.5, z: t.z, h: sh });
+        beaconInstances.push({ x: t.x, y: roofY + sh + 1.8, z: t.z });
+      }
+      if (t.playable) {
+        colliders.push({
+          minX: t.x - t.w * 0.48,
+          maxX: t.x + t.w * 0.48,
+          minY: CITY_GROUND_Y,
+          maxY: roofY,
+          minZ: t.z - t.d * 0.48,
+          maxZ: t.z + t.d * 0.48,
+          kind: 'building',
+        });
+      }
+    } else if (t.style === 'twin') {
+      // Broad podium + twin parallel skyscrapers + high connecting sky-beam
+      const podH = t.h * 0.26;
+      const shaftH = t.h * 0.74;
+      const shaftW = t.w * 0.34;
+      const offsetX = t.w * 0.31;
+      boxInstances.push({ x: t.x, y: CITY_GROUND_Y + podH * 0.5, z: t.z, sx: t.w, sy: podH, sz: t.d, tint: t.tint });
+      boxInstances.push({
+        x: t.x - offsetX,
+        y: CITY_GROUND_Y + podH + shaftH * 0.5,
+        z: t.z,
+        sx: shaftW,
+        sy: shaftH,
+        sz: t.d * 0.85,
+        tint: t.tint,
+      });
+      boxInstances.push({
+        x: t.x + offsetX,
+        y: CITY_GROUND_Y + podH + shaftH * 0.5,
+        z: t.z,
+        sx: shaftW,
+        sy: shaftH,
+        sz: t.d * 0.85,
+        tint: t.tint,
+      });
+      // Connecting crossbeam near top
+      boxInstances.push({
+        x: t.x,
+        y: CITY_GROUND_Y + t.h * 0.82,
+        z: t.z,
+        sx: t.w * 0.65,
+        sy: 8.5,
+        sz: t.d * 0.55,
+        tint: t.tint,
+      });
+      spireInstances.push({ x: t.x - offsetX, y: roofY + 12, z: t.z, h: 24 });
+      spireInstances.push({ x: t.x + offsetX, y: roofY + 12, z: t.z, h: 24 });
+      beaconInstances.push({ x: t.x - offsetX, y: roofY + 25.5, z: t.z });
+      beaconInstances.push({ x: t.x + offsetX, y: roofY + 25.5, z: t.z });
+
+      if (t.playable) {
+        colliders.push({
+          minX: t.x - t.w * 0.5,
+          maxX: t.x + t.w * 0.5,
+          minY: CITY_GROUND_Y,
+          maxY: CITY_GROUND_Y + podH,
+          minZ: t.z - t.d * 0.5,
+          maxZ: t.z + t.d * 0.5,
+          kind: 'building',
+        });
+        colliders.push({
+          minX: t.x - offsetX - shaftW * 0.5,
+          maxX: t.x - offsetX + shaftW * 0.5,
+          minY: CITY_GROUND_Y + podH,
+          maxY: roofY,
+          minZ: t.z - t.d * 0.43,
+          maxZ: t.z + t.d * 0.43,
+          kind: 'building',
+        });
+        colliders.push({
+          minX: t.x + offsetX - shaftW * 0.5,
+          maxX: t.x + offsetX + shaftW * 0.5,
+          minY: CITY_GROUND_Y + podH,
+          maxY: roofY,
+          minZ: t.z - t.d * 0.43,
+          maxZ: t.z + t.d * 0.43,
+          kind: 'building',
+        });
+      }
+    } else {
+      // 'pad': low-rise armored block with glowing cyan landing-pad ring on roof
+      boxInstances.push({
+        x: t.x,
+        y: CITY_GROUND_Y + t.h * 0.5,
+        z: t.z,
+        sx: t.w,
+        sy: t.h,
+        sz: t.d,
+        tint: t.tint,
+      });
+      if (!t.hasTurret) {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(t.w * 0.24, t.w * 0.31, 20),
+          padRingMat,
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(t.x, roofY + 0.5, t.z);
+        group.add(ring);
+      }
+      if (t.playable) {
+        colliders.push({
+          minX: t.x - t.w * 0.5,
+          maxX: t.x + t.w * 0.5,
+          minY: CITY_GROUND_Y,
+          maxY: roofY,
+          minZ: t.z - t.d * 0.5,
+          maxZ: t.z + t.d * 0.5,
+          kind: 'building',
+        });
+      }
+    }
+  }
 
   const dummy = new THREE.Object3D();
-  towers.forEach((t, idx) => {
-    const baseH = t.h * 0.68;
-    const topH = t.h * 0.32;
-    const baseCenterY = CITY_GROUND_Y + baseH * 0.5;
-    const topCenterY = CITY_GROUND_Y + baseH + topH * 0.5;
+  const tmpColor = new THREE.Color();
 
-    dummy.position.set(t.x, baseCenterY, t.z);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(t.w, baseH, t.d);
-    dummy.updateMatrix();
-    baseMesh.setMatrixAt(idx, dummy.matrix);
+  // Instanced Boxes
+  if (boxInstances.length > 0) {
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), buildingMat, boxInstances.length);
+    boxInstances.forEach((b, i) => {
+      dummy.position.set(b.x, b.y, b.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(b.sx, b.sy, b.sz);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      mesh.setColorAt(i, tmpColor.setHex(b.tint));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    group.add(mesh);
+  }
 
-    const topW = t.w * 0.78;
-    const topD = t.d * 0.78;
-    dummy.position.set(t.x, topCenterY, t.z);
-    dummy.scale.set(topW, topH, topD);
-    dummy.updateMatrix();
-    topMesh.setMatrixAt(idx, dummy.matrix);
+  // Instanced Tapered Ziggurats (4-sided frustum rotated 45°)
+  if (zigInstances.length > 0) {
+    const zigGeo = new THREE.CylinderGeometry(0.42, 0.72, 1, 4);
+    zigGeo.rotateY(Math.PI / 4);
+    const mesh = new THREE.InstancedMesh(zigGeo, buildingMat, zigInstances.length);
+    zigInstances.forEach((b, i) => {
+      dummy.position.set(b.x, b.y, b.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(b.sx, b.sy, b.sz);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      mesh.setColorAt(i, tmpColor.setHex(b.tint));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    group.add(mesh);
+  }
 
-    // Roof antenna spire (omit on AA turret pads so turrets sit cleanly on flat roofs)
-    const spireH = t.hasTurret ? 0.01 : 18 + (idx % 5) * 7;
-    const roofY = CITY_GROUND_Y + t.h;
-    dummy.position.set(t.x, roofY + spireH * 0.5, t.z);
-    dummy.scale.set(1, spireH, 1);
-    dummy.updateMatrix();
-    spireMesh.setMatrixAt(idx, dummy.matrix);
+  // Instanced Octagonal/Cylindrical Towers
+  if (cylInstances.length > 0) {
+    const cylGeo = new THREE.CylinderGeometry(0.48, 0.54, 1, 10);
+    const mesh = new THREE.InstancedMesh(cylGeo, buildingMat, cylInstances.length);
+    cylInstances.forEach((b, i) => {
+      dummy.position.set(b.x, b.y, b.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(b.sx, b.sy, b.sz);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      mesh.setColorAt(i, tmpColor.setHex(b.tint));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    group.add(mesh);
+  }
 
-    dummy.position.set(t.x, roofY + spireH + 1.5, t.z);
-    dummy.scale.setScalar(t.hasTurret ? 0.01 : 1);
-    dummy.updateMatrix();
-    beaconMesh.setMatrixAt(idx, dummy.matrix);
+  // Instanced Spires & Red Roof Beacons
+  if (spireInstances.length > 0) {
+    const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 2.2, 1, 6), trimMat, spireInstances.length);
+    spireInstances.forEach((s, i) => {
+      dummy.position.set(s.x, s.y, s.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, s.h, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    group.add(mesh);
+  }
+  if (beaconInstances.length > 0) {
+    const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(2.4, 8, 6), beaconMat, beaconInstances.length);
+    beaconInstances.forEach((b, i) => {
+      dummy.position.set(b.x, b.y, b.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    group.add(mesh);
+  }
 
-    if (t.playable) {
-      // Exact two-tier AABB colliders for the building (base + narrower upper setback)
-      colliders.push({
-        minX: t.x - t.w * 0.5,
-        maxX: t.x + t.w * 0.5,
-        minY: CITY_GROUND_Y,
-        maxY: CITY_GROUND_Y + baseH,
-        minZ: t.z - t.d * 0.5,
-        maxZ: t.z + t.d * 0.5,
-        kind: 'building',
-      });
-      colliders.push({
-        minX: t.x - topW * 0.5,
-        maxX: t.x + topW * 0.5,
-        minY: CITY_GROUND_Y + baseH,
-        maxY: roofY,
-        minZ: t.z - topD * 0.5,
-        maxZ: t.z + topD * 0.5,
-        kind: 'building',
-      });
-    }
-  });
-  baseMesh.instanceMatrix.needsUpdate = true;
-  topMesh.instanceMatrix.needsUpdate = true;
-  spireMesh.instanceMatrix.needsUpdate = true;
-  beaconMesh.instanceMatrix.needsUpdate = true;
-  group.add(baseMesh, topMesh, spireMesh, beaconMesh);
-
-  // 4. Elevated Skybridges between neighboring playable skyscrapers (with real AABB colliders!)
+  // 5. Elevated Skybridges between neighboring playable skyscrapers (with real AABB colliders!)
   const bridgeMat = new THREE.MeshStandardMaterial({
     color: 0x524c58,
     emissive: new THREE.Color(0xffb562),
@@ -510,9 +872,8 @@ export function buildCityEnvironment(): CityEnvironment {
 
   let bridgeCount = 0;
   for (const t of towers) {
-    if (!t.playable || bridgeCount >= 14) continue;
+    if (!t.playable || t.style === 'pad' || bridgeCount >= 14) continue;
     const [gx, gz] = t.gridKey.split(',').map(Number);
-    // Try connecting to east neighbor or north neighbor
     const neighbors = [
       { key: `${gx + 1},${gz}`, axis: 'x' as const },
       { key: `${gx},${gz - 1}`, axis: 'z' as const },
@@ -520,11 +881,12 @@ export function buildCityEnvironment(): CityEnvironment {
     for (const nb of neighbors) {
       if (bridgeCount >= 14) break;
       const other = towerByGrid.get(nb.key);
-      if (!other || !other.playable) continue;
+      if (!other || !other.playable || other.style === 'pad') continue;
       if ((gx * 7 + gz * 13 + (nb.axis === 'x' ? 1 : 2)) % 3 !== 0) continue;
 
       const minRoof = Math.min(t.h, other.h);
-      const bridgeY = CITY_GROUND_Y + Math.max(48, minRoof * (0.52 + (bridgeCount % 3) * 0.12));
+      if (minRoof < 75) continue;
+      const bridgeY = CITY_GROUND_Y + Math.max(52, minRoof * (0.52 + (bridgeCount % 3) * 0.11));
       const mx = (t.x + other.x) * 0.5;
       const mz = (t.z + other.z) * 0.5;
       const dx = other.x - t.x;
@@ -537,13 +899,11 @@ export function buildCityEnvironment(): CityEnvironment {
 
       const bridgeGroup = new THREE.Group();
       bridgeGroup.position.set(mx, bridgeY, mz);
-      const angle = Math.atan2(dx, dz);
-      bridgeGroup.rotation.y = angle;
+      bridgeGroup.rotation.y = Math.atan2(dx, dz);
 
       const deck = new THREE.Mesh(new THREE.BoxGeometry(bWidth, bHeight, span), bridgeMat);
       bridgeGroup.add(deck);
 
-      // Glowing side window strips along both edges of the skybridge
       const stripL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.2, span * 0.92), bridgeLightMat);
       stripL.position.set(-bWidth * 0.51, 0.8, 0);
       const stripR = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.2, span * 0.92), bridgeLightMat);
@@ -551,7 +911,6 @@ export function buildCityEnvironment(): CityEnvironment {
       bridgeGroup.add(stripL, stripR);
       group.add(bridgeGroup);
 
-      // Axis-aligned collision box tightly wrapping the skybridge span
       const halfSpanX = (Math.abs(dx) + bWidth) * 0.5;
       const halfSpanZ = (Math.abs(dz) + bWidth) * 0.5;
       colliders.push({
@@ -567,32 +926,32 @@ export function buildCityEnvironment(): CityEnvironment {
     }
   }
 
-  // 5. Glowing holographic billboards mounted on skyscraper sides
+  // 6. Glowing holographic billboards mounted on skyscraper sides
   const neonColors = [0x48e5ff, 0xd85cff, 0xffae3b, 0x52ff9b];
   const signGeo = new THREE.PlaneGeometry(18, 26);
   let signIdx = 0;
   for (const t of towers) {
-    if (!t.playable || signIdx >= 26) continue;
+    if (!t.playable || t.style === 'pad' || t.style === 'cylinder' || signIdx >= 28) continue;
     if (signIdx % 2 === 0 || rand() < 0.55) {
       const color = neonColors[signIdx % neonColors.length];
       const signMat = new THREE.MeshBasicMaterial({
         color,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.88,
       });
       const sign = new THREE.Mesh(signGeo, signMat);
       const side = signIdx % 4;
-      const sy = CITY_GROUND_Y + t.h * (0.42 + (signIdx % 3) * 0.14);
+      const sy = CITY_GROUND_Y + t.h * (0.4 + (signIdx % 3) * 0.13);
       if (side === 0) {
-        sign.position.set(t.x, sy, t.z + t.d * 0.5 + 0.8);
+        sign.position.set(t.x, sy, t.z + t.d * 0.5 + 1.0);
       } else if (side === 1) {
-        sign.position.set(t.x, sy, t.z - t.d * 0.5 - 0.8);
+        sign.position.set(t.x, sy, t.z - t.d * 0.5 - 1.0);
       } else if (side === 2) {
-        sign.position.set(t.x + t.w * 0.5 + 0.8, sy, t.z);
+        sign.position.set(t.x + t.w * 0.5 + 1.0, sy, t.z);
         sign.rotation.y = Math.PI / 2;
       } else {
-        sign.position.set(t.x - t.w * 0.5 - 0.8, sy, t.z);
+        sign.position.set(t.x - t.w * 0.5 - 1.0, sy, t.z);
         sign.rotation.y = Math.PI / 2;
       }
       group.add(sign);
@@ -600,26 +959,30 @@ export function buildCityEnvironment(): CityEnvironment {
     }
   }
 
-  // 6. Moving hover-car traffic streams in the lower canyon avenues (purely atmospheric)
-  const carCount = 120;
-  const carGeo = new THREE.BoxGeometry(2.4, 1.2, 7.5);
+  // 7. Dense, clearly visible ground & sky-lane hover-traffic streams (340 speeders & light trails)
+  const carCount = 340;
+  const carGeo = new THREE.BoxGeometry(3.4, 1.5, 1.0);
   const carMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const carMesh = new THREE.InstancedMesh(carGeo, carMat, carCount);
   const cars: TrafficCar[] = [];
-  const headCol = new THREE.Color(0xfff2cc);
-  const tailCol = new THREE.Color(0xff4c3b);
+  const headCol = new THREE.Color(0xfff0b8);
+  const tailCol = new THREE.Color(0xff4238);
+  const shuttleCol = new THREE.Color(0x52e5ff);
 
+  const heights = [CITY_GROUND_Y + 3.2, CITY_GROUND_Y + 8.5, CITY_GROUND_Y + 16.5, CITY_GROUND_Y + 28];
   for (let i = 0; i < carCount; i += 1) {
     const axis = i % 2 === 0 ? 'z' : 'x';
     const laneIdx = (i % 7) - 3;
     const dir = i % 4 < 2 ? 1 : -1;
-    const lanePos = laneIdx * cellStep + 118 + (dir > 0 ? 10 : -10);
-    const y = CITY_GROUND_Y + 12 + (i % 4) * 14;
-    const limit = 1050;
-    const pos = ((i * 97) % (limit * 2)) - limit;
-    const speed = 42 + (i % 5) * 14;
-    cars.push({ axis, lanePos, y, pos, speed, dir, limit });
-    carMesh.setColorAt(i, dir > 0 ? headCol : tailCol);
+    const lanePos = laneIdx * cellStep + 118 + (dir > 0 ? 7.5 : -7.5);
+    const y = heights[i % heights.length];
+    const limit = 1100;
+    const pos = ((i * 83) % (limit * 2)) - limit;
+    const speed = 55 + (i % 6) * 18;
+    const len = 10 + (i % 4) * 4;
+    cars.push({ axis, lanePos, y, pos, speed, dir, limit, len });
+    const col = i % 9 === 0 ? shuttleCol : dir > 0 ? headCol : tailCol;
+    carMesh.setColorAt(i, col);
   }
   if (carMesh.instanceColor) carMesh.instanceColor.needsUpdate = true;
   group.add(carMesh);
@@ -638,7 +1001,7 @@ export function buildCityEnvironment(): CityEnvironment {
         dummy.position.set(c.pos, c.y, c.lanePos);
         dummy.rotation.set(0, Math.PI / 2, 0);
       }
-      dummy.scale.set(1, 1, 1);
+      dummy.scale.set(1, 1, c.len);
       dummy.updateMatrix();
       carMesh.setMatrixAt(i, dummy.matrix);
     }

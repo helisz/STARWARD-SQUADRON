@@ -31,6 +31,7 @@ export interface UIActions {
   onPause: () => void;
   onMainMenu: () => void;
   onToggleMute: () => void;
+  onLevelHorizon: () => void;
   onSettingsChange: (next: GameSettings, skipSettingsRender?: boolean) => void;
   onUnlockAudio: () => void;
   onUiClick: () => void;
@@ -53,6 +54,8 @@ export class UIManager {
   private readonly topUtility: HTMLDivElement;
   private readonly audioBtn: HTMLButtonElement;
   private readonly fsBtn: HTMLButtonElement;
+  private readonly flightModeBtn: HTMLButtonElement;
+  private readonly levelBtn: HTMLButtonElement;
   private readonly devBtn: HTMLButtonElement;
   private readonly pauseBtn: HTMLButtonElement;
   private readonly cacheBtn: HTMLButtonElement;
@@ -122,6 +125,28 @@ export class UIManager {
     this.fsBtn.title = 'Toggle Fullscreen';
     this.fsBtn.addEventListener('click', () => this.toggleFullscreen());
 
+    this.flightModeBtn = document.createElement('button');
+    this.flightModeBtn.type = 'button';
+    this.flightModeBtn.className = 'icon-btn hidden';
+    this.flightModeBtn.title = 'Toggle Flight Mode (NOVICE / EXPERT)';
+    this.flightModeBtn.addEventListener('click', () => {
+      this.actions.onUnlockAudio();
+      this.actions.onUiClick();
+      this.settings.flightMode = this.settings.flightMode === 'novice' ? 'expert' : 'novice';
+      this.actions.onSettingsChange({ ...this.settings }, true);
+      this.showToast(`FLIGHT CONTROL: ${this.settings.flightMode.toUpperCase()}`);
+    });
+
+    this.levelBtn = document.createElement('button');
+    this.levelBtn.type = 'button';
+    this.levelBtn.className = 'icon-btn hidden';
+    this.levelBtn.textContent = 'LVL';
+    this.levelBtn.title = 'Level Aircraft to Horizon (L)';
+    this.levelBtn.addEventListener('click', () => {
+      this.actions.onUnlockAudio();
+      this.actions.onLevelHorizon();
+    });
+
     this.devBtn = document.createElement('button');
     this.devBtn.type = 'button';
     this.devBtn.className = 'icon-btn dev-toggle hidden';
@@ -142,7 +167,14 @@ export class UIManager {
       this.actions.onPause();
     });
 
-    this.topUtility.append(this.audioBtn, this.fsBtn, this.devBtn, this.pauseBtn);
+    this.topUtility.append(
+      this.audioBtn,
+      this.fsBtn,
+      this.flightModeBtn,
+      this.levelBtn,
+      this.devBtn,
+      this.pauseBtn,
+    );
     this.root.appendChild(this.topUtility);
 
     // Bottom-left clear cache & hard refresh button (main menu only)
@@ -628,6 +660,8 @@ export class UIManager {
     this.audioBtn.classList.toggle('hidden', !showUtility);
     this.fsBtn.classList.toggle('hidden', !showUtility);
     this.touchControls.setVisible(inGame);
+    this.flightModeBtn.classList.toggle('hidden', !inGame);
+    this.levelBtn.classList.toggle('hidden', !inGame);
     this.pauseBtn.classList.toggle('hidden', !inGame);
     this.devBtn.classList.toggle('hidden', !inGame);
     this.hudStats.classList.toggle('hidden', !inGame);
@@ -825,6 +859,8 @@ export class UIManager {
         (document as unknown as { webkitFullscreenElement?: Element }).webkitFullscreenElement,
     );
     this.fsBtn.textContent = fsActive ? 'EXIT FS' : 'FULL';
+    this.flightModeBtn.textContent = this.settings.flightMode === 'expert' ? 'EXPERT' : 'NOVICE';
+    this.flightModeBtn.classList.toggle('active', this.settings.flightMode === 'expert');
   }
 
   private renderSettingsModal(): void {
@@ -979,6 +1015,9 @@ export class UIManager {
         if (key === 'invertY') this.settings.invertY = !this.settings.invertY;
         if (key === 'inputMode') {
           this.settings.inputMode = this.settings.inputMode === 'touch' ? 'gamepad' : 'touch';
+        }
+        if (key === 'flightMode') {
+          this.settings.flightMode = this.settings.flightMode === 'novice' ? 'expert' : 'novice';
         }
         if (key === 'autoChaseOnRoll') {
           this.settings.autoChaseOnRoll = !this.settings.autoChaseOnRoll;

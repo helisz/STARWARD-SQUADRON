@@ -19,6 +19,8 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 
 export type StageId = 'space' | 'desert' | 'city';
 
+export type FlightMode = 'novice' | 'expert';
+
 export type UpgradeId =
   | 'rapid_blaster'
   | 'overcharged_shield'
@@ -82,6 +84,7 @@ export interface GameSettings {
   invertY: boolean;
   autoChaseOnRoll: boolean;
   inputMode: InputMode;
+  flightMode: FlightMode;
   difficulty: Difficulty;
   uiScale: number; // 0.75..1.25 (default 1.0)
 }

@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   invertY: false,
   autoChaseOnRoll: false,
   inputMode: 'touch',
+  flightMode: 'novice',
   difficulty: 'normal',
   uiScale: 1.0,
 };
@@ -64,6 +65,10 @@ export function loadSettings(): GameSettings {
         parsed.inputMode === 'touch' || parsed.inputMode === 'gamepad'
           ? parsed.inputMode
           : DEFAULT_SETTINGS.inputMode,
+      flightMode:
+        parsed.flightMode === 'novice' || parsed.flightMode === 'expert'
+          ? parsed.flightMode
+          : DEFAULT_SETTINGS.flightMode,
       difficulty:
         parsed.difficulty === 'easy' ||
         parsed.difficulty === 'normal' ||

@@ -59,6 +59,7 @@ const ui = new UIManager(uiRoot, settings, {
   onPause: () => pauseGame(),
   onMainMenu: () => returnToMenu(),
   onToggleMute: () => toggleMute(),
+  onLevelHorizon: () => sim.triggerLevelHorizon(),
   onSettingsChange: (next, skipSettingsRender) => applySettings(next, skipSettingsRender),
   onPickUpgrade: (id) => {
     audio.playUiClick();
@@ -202,6 +203,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') {
     audio.unlock();
     toggleMute();
+  }
+  if (e.code === 'KeyL' && screen === 'IN_GAME_HUD' && launchTimer <= 0) {
+    audio.unlock();
+    sim.triggerLevelHorizon();
   }
   if (e.code === 'Backquote' || e.code === 'F9') {
     e.preventDefault();
