@@ -315,17 +315,24 @@ export function createPlayerShip(textures: TexturePack): PlayerShipRig {
   const cOffY = -cockpitAnchor.position.y;
   const cOffZ = -cockpitAnchor.position.z;
 
-  // High-contrast brushed titanium cockpit material catching golden starlight & blue planet bounce
+  // Brushed titanium cockpit material with readable interior bounce while catching angled sunlight
   const frameMat = new THREE.MeshStandardMaterial({
+    color: 0xc2d0e2,
     map: textures.cockpitMetal,
     bumpMap: textures.cockpitBump,
     bumpScale: 0.04,
-    roughness: 0.42,
-    metalness: 0.65,
-    emissive: 0x0e1828,
-    emissiveIntensity: 0.14,
-    envMapIntensity: 1.25,
+    roughness: 0.48,
+    metalness: 0.44,
+    emissive: 0x2e4664,
+    emissiveIntensity: 0.44,
+    envMapIntensity: 1.45,
   });
+
+  // Soft short-range cockpit interior instrument glow so dash & bolsters stay legible when backlit
+  const cockpitFillLight = new THREE.PointLight(0x9ad4ff, 1.45, 3.6, 1.4);
+  cockpitFillLight.position.set(0, 0.42 + cOffY, -1.02 + cOffZ);
+  cockpitGroup.add(cockpitFillLight);
+
   const cockpitPanel = new CockpitPanel();
 
   // Sloped lower instrument housing placed cleanly BEHIND screenMesh so zero bottom clipping occurs
