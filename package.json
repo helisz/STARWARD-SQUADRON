@@ -7,8 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "android:sync": "npm run build && npx cap sync android",
-    "android:apk": "npm run android:sync && cd android && ./gradlew --init-script mirror.init.gradle assembleDebug --no-daemon --max-workers=2 && mkdir -p ../apk && cp app/build/outputs/apk/debug/app-debug.apk ../apk/starward-squadron-latest.apk"
+    "android:sync": "npx cap sync android",
+    "android:apk": "npx cap sync android && cd android && ./gradlew --init-script mirror.init.gradle assembleDebug --no-daemon --max-workers=2 && mkdir -p ../apk && cp app/build/outputs/apk/debug/app-debug.apk ../apk/starward-squadron-online.apk"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
