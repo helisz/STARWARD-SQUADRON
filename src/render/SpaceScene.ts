@@ -731,10 +731,10 @@ export class SpaceScene {
             child.visible = false;
           }
 
-          // Align live 3D instrument screen flush over the GLB's 3-panel console bay (100% visible & clickable)
-          this.playerRig.cockpitScreen.position.set(0, -0.544, -1.305);
-          this.playerRig.cockpitScreen.rotation.set(-0.22, 0, 0);
-          this.playerRig.cockpitScreen.scale.set(1.22, 1.18, 1);
+          // Align live 3D instrument screen slightly outward (toward pilot) so 100% is unobstructed & clickable
+          this.playerRig.cockpitScreen.position.set(0, -0.525, -1.245);
+          this.playerRig.cockpitScreen.rotation.set(-0.20, 0, 0);
+          this.playerRig.cockpitScreen.scale.set(1.20, 1.16, 1);
 
           this.playerRig.cockpitGroup.add(model);
 
@@ -752,23 +752,176 @@ export class SpaceScene {
             emissiveIntensity: 0.34,
             envMapIntensity: 1.35,
           });
+          const recessMat = new THREE.MeshStandardMaterial({
+            color: 0x3b4656,
+            map: this.textures.cockpitMetal,
+            bumpMap: this.textures.cockpitBump,
+            bumpScale: 0.025,
+            roughness: 0.72,
+            metalness: 0.38,
+            emissive: 0x101a28,
+            emissiveIntensity: 0.25,
+            envMapIntensity: 0.9,
+          });
+          const suitFabricMat = new THREE.MeshStandardMaterial({
+            color: 0x2b3442,
+            roughness: 0.86,
+            metalness: 0.08,
+            emissive: 0x0e1520,
+            emissiveIntensity: 0.22,
+            envMapIntensity: 0.65,
+          });
+          const gSuitStrapMat = new THREE.MeshStandardMaterial({
+            color: 0x4b5868,
+            roughness: 0.68,
+            metalness: 0.22,
+            emissive: 0x141d28,
+            emissiveIntensity: 0.2,
+            envMapIntensity: 0.85,
+          });
+          const bootMat = new THREE.MeshStandardMaterial({
+            color: 0x1c2129,
+            roughness: 0.58,
+            metalness: 0.25,
+            envMapIntensity: 0.8,
+          });
           const trimGlowCyan = new THREE.MeshBasicMaterial({ color: 0x48e5ff });
           const trimGlowAmber = new THREE.MeshBasicMaterial({ color: 0xffb84d });
+          const trimGlowRed = new THREE.MeshBasicMaterial({ color: 0xff4040 });
 
-          // Extended floor & lower front tub extending well behind the pilot's seat
-          const floorExt = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.16, 2.5), extMat);
-          floorExt.position.set(0, -0.96, -0.35);
+          // Sleek backing bezel right behind the pulled-out instrument screen so it mounts cleanly
+          const screenBezel = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.46, 0.035), recessMat);
+          screenBezel.position.set(0, -0.528, -1.268);
+          screenBezel.rotation.x = -0.20;
+          extGroup.add(screenBezel);
+
+          // Recessed lower cockpit footwell cavity (sits well below & behind cockpitScreen, never obstructing it)
+          const floorExt = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.14, 2.85), recessMat);
+          floorExt.position.set(0, -1.16, -0.48);
           extGroup.add(floorExt);
 
-          const underDash = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.65, 0.45), extMat);
-          underDash.position.set(0, -0.92, -1.45);
-          underDash.rotation.x = 0.28;
-          extGroup.add(underDash);
+          // Deep forward footwell firewall behind the pedals
+          const footwellBack = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.78, 0.16), recessMat);
+          footwellBack.position.set(0, -0.92, -1.82);
+          extGroup.add(footwellBack);
+
+          // Recessed lower under-console lip (strictly below screen bottom edge y=-0.730) framing the knee recess
+          const dashUnderside = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.055, 0.44), extMat);
+          dashUnderside.position.set(0, -0.775, -1.44);
+          dashUnderside.rotation.x = 0.08;
+          extGroup.add(dashUnderside);
+
+          // Left & right angled footwell recess cheeks channeling down into the knee trough
+          for (const side of [-1, 1]) {
+            const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.48, 0.92), recessMat);
+            cheek.position.set(side * 0.58, -0.96, -1.36);
+            cheek.rotation.z = side * 0.14;
+            extGroup.add(cheek);
+
+            // Subtle ambient footwell recess guide strip
+            const footGlow = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.46), trimGlowCyan);
+            footGlow.position.set(side * 0.50, -0.83, -1.32);
+            extGroup.add(footGlow);
+
+            // Anti-slip floor rail + angled rudder pedal inside the footwell
+            const pedalRail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.52), extMat);
+            pedalRail.position.set(side * 0.24, -1.08, -1.42);
+            extGroup.add(pedalRail);
+
+            const pedalPad = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.035), extMat);
+            pedalPad.position.set(side * 0.24, -1.01, -1.56);
+            pedalPad.rotation.x = -0.35;
+            extGroup.add(pedalPad);
+          }
+
+          // Center pedestal tunnel & HOTAS flight stick (sits cleanly below screen sightline)
+          const centerSpine = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.72), recessMat);
+          centerSpine.position.set(0, -1.02, -0.98);
+          extGroup.add(centerSpine);
+
+          const stickBoot = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.082, 0.11, 12), bootMat);
+          stickBoot.position.set(0, -0.89, -0.92);
+          extGroup.add(stickBoot);
+
+          const stickShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.17, 10), extMat);
+          stickShaft.position.set(0, -0.78, -0.91);
+          stickShaft.rotation.x = 0.14;
+          extGroup.add(stickShaft);
+
+          const stickGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.022, 0.12, 10), bootMat);
+          stickGrip.position.set(0, -0.69, -0.89);
+          stickGrip.rotation.x = 0.18;
+          extGroup.add(stickGrip);
+
+          const stickHead = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.042, 0.055), recessMat);
+          stickHead.position.set(0, -0.64, -0.885);
+          stickHead.rotation.x = 0.18;
+          extGroup.add(stickHead);
+
+          const stickPickle = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.014, 8), trimGlowRed);
+          stickPickle.position.set(0.016, -0.628, -0.87);
+          stickPickle.rotation.x = Math.PI / 2;
+          extGroup.add(stickPickle);
+
+          // Seated pilot ejection-seat bolster & G-suit legs extending into the recessed footwell
+          const seatCushion = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.56), bootMat);
+          seatCushion.position.set(0, -1.03, -0.18);
+          extGroup.add(seatCushion);
+
+          const harnessBuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.028, 12), extMat);
+          harnessBuckle.position.set(0, -0.86, -0.40);
+          harnessBuckle.rotation.x = 0.55;
+          extGroup.add(harnessBuckle);
+
+          for (const side of [-1, 1]) {
+            const legGroup = new THREE.Group();
+
+            // Upper thigh in tactical flight suit
+            const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.088, 0.44, 6, 12), suitFabricMat);
+            thigh.position.set(side * 0.21, -0.88, -0.50);
+            thigh.rotation.set(Math.PI / 2 - 0.12, side * -0.09, 0);
+            legGroup.add(thigh);
+
+            // G-suit compression cuff / thigh strap
+            const gStrap = new THREE.Mesh(new THREE.CylinderGeometry(0.094, 0.092, 0.12, 12), gSuitStrapMat);
+            gStrap.position.set(side * 0.22, -0.86, -0.56);
+            gStrap.rotation.set(Math.PI / 2 - 0.12, side * -0.09, 0);
+            legGroup.add(gStrap);
+
+            // Kneeboard pad on right thigh / utility pouch on left thigh
+            const kneeboard = new THREE.Mesh(
+              new THREE.BoxGeometry(0.095, 0.018, 0.13),
+              side > 0 ? recessMat : gSuitStrapMat,
+            );
+            kneeboard.position.set(side * 0.22, -0.785, -0.57);
+            kneeboard.rotation.set(-0.12, side * -0.09, side * -0.14);
+            legGroup.add(kneeboard);
+
+            // Molded knee guard cap
+            const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.082, 10, 8), gSuitStrapMat);
+            kneePad.scale.set(0.95, 0.82, 1.08);
+            kneePad.position.set(side * 0.24, -0.84, -0.79);
+            legGroup.add(kneePad);
+
+            // Lower shin angling forward & down into the recessed footwell toward the rudder pedals
+            const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.42, 6, 12), suitFabricMat);
+            shin.position.set(side * 0.24, -0.96, -1.06);
+            shin.rotation.set(Math.PI / 2 + 0.42, 0, 0);
+            legGroup.add(shin);
+
+            // Armored flight boot resting against the rudder pedal
+            const boot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 0.22), bootMat);
+            boot.position.set(side * 0.24, -1.04, -1.42);
+            boot.rotation.x = 0.28;
+            legGroup.add(boot);
+
+            extGroup.add(legGroup);
+          }
 
           // Extended left & right armored cockpit sidewalls / side-consoles wrapping past z=+0.75
           for (const side of [-1, 1]) {
-            const wall = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.12, 2.55), extMat);
-            wall.position.set(side * 1.44, -0.54, -0.42);
+            const wall = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.24, 2.55), extMat);
+            wall.position.set(side * 1.44, -0.60, -0.42);
             wall.rotation.z = side * 0.16;
             extGroup.add(wall);
 
